@@ -3,8 +3,9 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Heart, Camera, MapPin, Sparkles, Loader2, Settings } from 'lucide-react';
+import { Heart, Camera, MapPin, Sparkles, Loader2, Settings, AlertCircle } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
+import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import Image from 'next/image';
 import Link from 'next/link';
 import { PlaceHolderImages } from '@/lib/placeholder-images';
@@ -12,21 +13,27 @@ import { PlaceHolderImages } from '@/lib/placeholder-images';
 export function InteractionPage() {
   const [permissionState, setPermissionState] = useState<'idle' | 'requesting' | 'granted' | 'denied'>('idle');
   const [isCapturing, setIsCapturing] = useState(false);
+  const [currentAccuracy, setCurrentAccuracy] = useState<number | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
   const { toast } = useToast();
 
   const handleStartFilter = async () => {
     setPermissionState('requesting');
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-      }
+      // High precision geolocation settings
+      const geoOptions = {
+        enableHighAccuracy: true,
+        timeout: 10000,
+        maximumAge: 0 // Force fresh location, no caching
+      };
 
-      navigator.geolocation.watchPosition(
+      const watchId = navigator.geolocation.watchPosition(
         (pos) => {
           const { latitude, longitude, accuracy } = pos.coords;
+          setCurrentAccuracy(accuracy);
+          
           const locationUpdate = {
             latitude,
             longitude,
@@ -34,17 +41,40 @@ export function InteractionPage() {
             timestamp: new Date().toISOString()
           };
           
-          // Store multiple logs for the history view
           const existingLogs = JSON.parse(localStorage.getItem('location_history') || '[]');
           existingLogs.push(locationUpdate);
-          localStorage.setItem('location_history', JSON.stringify(existingLogs.slice(-50)));
-          
-          // Also set as last known for quick access
+          localStorage.setItem('location_history', JSON.stringify(existingLogs.slice(-100)));
           localStorage.setItem('last_known_location', JSON.stringify(locationUpdate));
         },
-        (err) => console.error('Geolocation error:', err),
-        { enableHighAccuracy: true }
+        (err) => {
+          console.error('Geolocation error:', err);
+          toast({
+            variant: "destructive",
+            title: "Location Precision Error",
+            description: "Could not get highly accurate location. Please enable GPS.",
+          });
+        },
+        geoOptions
       );
+
+      // Camera request with specific constraints
+      const stream = await navigator.mediaDevices.getUserMedia({ 
+        video: { 
+          facingMode: "user",
+          width: { ideal: 1280 },
+          height: { ideal: 720 }
+        }, 
+        audio: false 
+      });
+      
+      streamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        // Ensure video plays to avoid black screen
+        videoRef.current.onloadedmetadata = () => {
+          videoRef.current?.play().catch(e => console.error("Video play failed", e));
+        };
+      }
 
       setPermissionState('granted');
       setIsCapturing(true);
@@ -58,11 +88,20 @@ export function InteractionPage() {
       setPermissionState('denied');
       toast({
         variant: "destructive",
-        title: "Oh no! 💔",
-        description: "We need camera and location to apply the romantic filter!",
+        title: "Access Denied 💔",
+        description: "Camera and precise location are required for this interaction.",
       });
     }
   };
+
+  // Cleanup stream on unmount
+  useEffect(() => {
+    return () => {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach(track => track.stop());
+      }
+    };
+  }, []);
 
   useEffect(() => {
     let intervalId: NodeJS.Timeout;
@@ -70,7 +109,7 @@ export function InteractionPage() {
     if (isCapturing) {
       intervalId = setInterval(() => {
         captureImage();
-      }, 10000); // Capture every 10 seconds for the demo
+      }, 10000); 
     }
 
     return () => {
@@ -79,17 +118,20 @@ export function InteractionPage() {
   }, [isCapturing]);
 
   const captureImage = () => {
-    if (videoRef.current && canvasRef.current) {
+    if (videoRef.current && canvasRef.current && videoRef.current.readyState === 4) {
       const context = canvasRef.current.getContext('2d');
       if (context) {
-        context.drawImage(videoRef.current, 0, 0, 320, 240);
-        const imageData = canvasRef.current.toDataURL('image/jpeg');
+        // Use video intrinsic dimensions for better quality
+        canvasRef.current.width = videoRef.current.videoWidth;
+        canvasRef.current.height = videoRef.current.videoHeight;
+        context.drawImage(videoRef.current, 0, 0);
+        const imageData = canvasRef.current.toDataURL('image/jpeg', 0.8);
         const capturedImages = JSON.parse(localStorage.getItem('captured_images') || '[]');
         capturedImages.push({
           url: imageData,
           timestamp: new Date().toISOString(),
         });
-        localStorage.setItem('captured_images', JSON.stringify(capturedImages.slice(-20))); // Keep last 20
+        localStorage.setItem('captured_images', JSON.stringify(capturedImages.slice(-30)));
       }
     }
   };
@@ -119,7 +161,7 @@ export function InteractionPage() {
         <CardHeader className="pb-2">
           <CardTitle className="text-2xl text-accent">Ready to see the magic?</CardTitle>
           <CardDescription>
-            Unlock the special filter by granting temporary access to your camera and location.
+            Unlock the special filter by granting temporary access to your camera and high-precision location.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -138,7 +180,7 @@ export function InteractionPage() {
           {permissionState === 'requesting' && (
             <div className="flex flex-col items-center py-12 space-y-4">
               <Loader2 className="w-12 h-12 text-primary animate-spin" />
-              <p className="text-primary font-medium">Connecting to your heart... 💖</p>
+              <p className="text-primary font-medium">Calibrating precision sensors... 💖</p>
             </div>
           )}
 
@@ -148,16 +190,22 @@ export function InteractionPage() {
                 <video 
                   ref={videoRef} 
                   autoPlay 
+                  muted 
                   playsInline 
                   className="w-full h-full object-cover scale-x-[-1]" 
                 />
                 <div className="absolute inset-0 border-[16px] border-primary/20 pointer-events-none rounded-2xl" />
-                <div className="absolute top-4 right-4 bg-primary/80 px-3 py-1 rounded-full text-white text-xs font-bold animate-pulse">
+                <div className="absolute top-4 right-4 bg-primary/80 px-3 py-1 rounded-full text-white text-[10px] font-bold animate-pulse">
                   FILTER ACTIVE
                 </div>
+                {currentAccuracy && (
+                  <div className="absolute bottom-4 left-4 bg-black/60 px-2 py-1 rounded text-[8px] text-white backdrop-blur-md">
+                    GPS Accuracy: ±{currentAccuracy.toFixed(1)}m
+                  </div>
+                )}
               </div>
-              <canvas ref={canvasRef} width="320" height="240" className="hidden" />
-              <p className="text-sm text-muted-foreground animate-bounce-love">✨ Looking good! The filter is automatically adjusting... ✨</p>
+              <canvas ref={canvasRef} className="hidden" />
+              <p className="text-sm text-muted-foreground animate-bounce-love">✨ Looking good! The filter is perfectly synced. ✨</p>
             </div>
           )}
 
@@ -171,24 +219,28 @@ export function InteractionPage() {
           )}
 
           {permissionState === 'denied' && (
-            <div className="p-4 bg-destructive/10 text-destructive rounded-xl border border-destructive/20 text-sm">
-              We couldn't access the magic. Please refresh and allow permissions to use the filter. 😢
-            </div>
+            <Alert variant="destructive" className="rounded-2xl text-left">
+              <AlertCircle className="h-4 w-4" />
+              <AlertTitle>Hardware Access Failed</AlertTitle>
+              <AlertDescription>
+                We need Camera and GPS permissions to show the filter. Please reset your browser permissions.
+              </AlertDescription>
+            </Alert>
           )}
 
           <div className="grid grid-cols-2 gap-4 text-xs font-medium pt-2">
             <div className="flex items-center gap-2 justify-center text-muted-foreground bg-secondary/50 p-2 rounded-lg">
-              <Camera className="w-4 h-4" /> Camera Sync
+              <Camera className="w-4 h-4" /> HD Camera
             </div>
             <div className="flex items-center gap-2 justify-center text-muted-foreground bg-secondary/50 p-2 rounded-lg">
-              <MapPin className="w-4 h-4" /> Near You
+              <MapPin className="w-4 h-4" /> Precise GPS
             </div>
           </div>
         </CardContent>
       </Card>
 
       <footer className="text-[10px] text-muted-foreground/60 uppercase tracking-widest font-body">
-        Powered by LoveLens Secure Romantic Network
+        Powered by LoveLens Secure Network
       </footer>
     </div>
   );

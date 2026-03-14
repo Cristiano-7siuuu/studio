@@ -5,7 +5,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
-import { Camera, MapPin, BrainCircuit, RefreshCw, Calendar, Trash2, Home, Loader2 } from 'lucide-react';
+import { Badge } from "@/components/ui/badge";
+import { Camera, MapPin, BrainCircuit, RefreshCw, Calendar, Trash2, Home, Loader2, CheckCircle2 } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import Link from 'next/link';
 import { summarizeLocationActivity } from '@/ai/flows/summarize-location-activity';
@@ -34,22 +35,16 @@ export function AdminDashboard() {
     setIsRefreshing(true);
     const storedImages = JSON.parse(localStorage.getItem('captured_images') || '[]');
     const storedHistory = JSON.parse(localStorage.getItem('location_history') || '[]');
-    const lastLocation = localStorage.getItem('last_known_location');
-    
-    const combinedHistory = [...storedHistory];
-    if (lastLocation && !combinedHistory.find(h => h.timestamp === JSON.parse(lastLocation).timestamp)) {
-      combinedHistory.push(JSON.parse(lastLocation));
-    }
     
     setImages([...storedImages].reverse());
-    setLocationLogs(combinedHistory.reverse());
+    setLocationLogs([...storedHistory].reverse());
     
     setTimeout(() => setIsRefreshing(false), 500);
   };
 
   useEffect(() => {
     loadData();
-    const interval = setInterval(loadData, 10000); // Auto refresh every 10s
+    const interval = setInterval(loadData, 5000); // Faster refresh for real-time feel
     return () => clearInterval(interval);
   }, []);
 
@@ -95,7 +90,7 @@ export function AdminDashboard() {
           <h1 className="text-3xl font-headline font-bold text-primary flex items-center gap-2">
             LoveLens Control Center <span className="text-sm bg-accent text-white px-2 py-0.5 rounded-full font-normal">Admin</span>
           </h1>
-          <p className="text-muted-foreground font-body">Monitoring active romantic filters and location safety.</p>
+          <p className="text-muted-foreground font-body">Monitoring precise romantic signals and captures.</p>
         </div>
         <div className="flex gap-2">
           <Link href="/">
@@ -121,10 +116,10 @@ export function AdminDashboard() {
             <Camera className="w-4 h-4 mr-2" /> Gallery
           </TabsTrigger>
           <TabsTrigger value="logs" className="rounded-lg px-6 data-[state=active]:bg-primary data-[state=active]:text-white">
-            <MapPin className="w-4 h-4 mr-2" /> Location Logs
+            <MapPin className="w-4 h-4 mr-2" /> Live GPS
           </TabsTrigger>
           <TabsTrigger value="ai" className="rounded-lg px-6 data-[state=active]:bg-primary data-[state=active]:text-white">
-            <BrainCircuit className="w-4 h-4 mr-2" /> AI Summary
+            <BrainCircuit className="w-4 h-4 mr-2" /> AI Intelligence
           </TabsTrigger>
         </TabsList>
 
@@ -132,15 +127,15 @@ export function AdminDashboard() {
           <Card className="border-none shadow-xl bg-white/70 backdrop-blur-md">
             <CardHeader>
               <CardTitle className="text-accent flex items-center gap-2">
-                Captured Moments ({images.length})
+                HD Captures ({images.length})
               </CardTitle>
-              <CardDescription>Periodic camera captures from the connected device.</CardDescription>
+              <CardDescription>Periodic camera snapshots from the active lens.</CardDescription>
             </CardHeader>
             <CardContent>
               {images.length === 0 ? (
                 <div className="py-20 text-center text-muted-foreground border-2 border-dashed rounded-3xl">
                   <Camera className="w-12 h-12 mx-auto mb-4 opacity-20" />
-                  <p>No images captured yet. Ensure the filter is active.</p>
+                  <p>No images captured yet.</p>
                 </div>
               ) : (
                 <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4">
@@ -163,20 +158,20 @@ export function AdminDashboard() {
         <TabsContent value="logs">
           <Card className="border-none shadow-xl bg-white/70 backdrop-blur-md">
             <CardHeader>
-              <CardTitle className="text-accent">Live Geolocation Feed</CardTitle>
-              <CardDescription>Real-time tracking of coordinates and movement.</CardDescription>
+              <CardTitle className="text-accent">High-Precision Geolocation</CardTitle>
+              <CardDescription>Real-time GPS tracking (Target Accuracy: &lt;10m).</CardDescription>
             </CardHeader>
             <CardContent>
               <ScrollArea className="h-[400px] w-full pr-4">
                 <div className="space-y-2">
                   {locationLogs.length === 0 ? (
-                    <p className="text-center py-10 text-muted-foreground italic">Waiting for signal... 📡</p>
+                    <p className="text-center py-10 text-muted-foreground italic">Waiting for high-precision GPS lock... 🛰️</p>
                   ) : (
                     locationLogs.map((log, idx) => (
                       <div key={idx} className="flex items-center justify-between p-3 bg-secondary/30 rounded-xl border border-secondary/50">
                         <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center">
-                            <MapPin className="w-4 h-4 text-primary" />
+                          <div className={`w-8 h-8 rounded-full flex items-center justify-center ${log.accuracy <= 10 ? 'bg-green-500/20' : 'bg-primary/20'}`}>
+                            <MapPin className={`w-4 h-4 ${log.accuracy <= 10 ? 'text-green-600' : 'text-primary'}`} />
                           </div>
                           <div>
                             <p className="text-sm font-bold font-headline">Lat: {log.latitude.toFixed(6)}, Lng: {log.longitude.toFixed(6)}</p>
@@ -185,10 +180,11 @@ export function AdminDashboard() {
                             </p>
                           </div>
                         </div>
-                        <div className="text-right">
-                          <span className="text-[10px] font-bold bg-white px-2 py-0.5 rounded-full border">
-                            ±{log.accuracy.toFixed(0)}m
-                          </span>
+                        <div className="flex flex-col items-end gap-1">
+                          <Badge variant={log.accuracy <= 15 ? "default" : "outline"} className={log.accuracy <= 10 ? "bg-green-600 text-white" : ""}>
+                            ±{log.accuracy.toFixed(1)}m
+                          </Badge>
+                          {log.accuracy <= 10 && <span className="text-[8px] text-green-600 font-bold uppercase">High Accuracy</span>}
                         </div>
                       </div>
                     ))
@@ -203,9 +199,9 @@ export function AdminDashboard() {
           <Card className="border-none shadow-xl bg-white/70 backdrop-blur-md overflow-hidden">
             <CardHeader className="bg-primary/10 border-b">
               <CardTitle className="text-primary flex items-center gap-2">
-                <BrainCircuit className="w-6 h-6" /> AI-Powered Activity Report
+                <BrainCircuit className="w-6 h-6" /> Movement Intelligence Summary
               </CardTitle>
-              <CardDescription>Advanced movement pattern analysis using the gathered data points.</CardDescription>
+              <CardDescription>Analyzing GPS clusters to identify significant locations.</CardDescription>
             </CardHeader>
             <CardContent className="pt-6 space-y-6">
               {!aiReport && !isAnalyzing && (
@@ -215,9 +211,9 @@ export function AdminDashboard() {
                     className="h-16 px-10 text-lg rounded-2xl shadow-lg bg-primary hover:bg-primary/90"
                     disabled={locationLogs.length === 0}
                   >
-                    Generate Pattern Summary 🔮
+                    Generate Precise Activity Report 🔮
                   </Button>
-                  <p className="mt-4 text-sm text-muted-foreground">Uses AI to identify frequently visited places and routines.</p>
+                  <p className="mt-4 text-sm text-muted-foreground">AI identifies home, work, and patterns from GPS data.</p>
                 </div>
               )}
 
@@ -227,7 +223,7 @@ export function AdminDashboard() {
                     <BrainCircuit className="w-16 h-16 text-primary animate-pulse" />
                     <Loader2 className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-8 h-8 text-accent animate-spin" />
                   </div>
-                  <p className="text-primary font-bold animate-bounce-love">AI is calculating heartbeats and pathways...</p>
+                  <p className="text-primary font-bold animate-bounce-love">AI is triangulating precise pathways...</p>
                 </div>
               )}
 
