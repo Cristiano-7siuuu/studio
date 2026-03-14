@@ -7,7 +7,7 @@ import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/ca
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Camera, MapPin, Trash2, Home, Loader2, ExternalLink, ShieldCheck, Lock, Ghost, Sparkles } from 'lucide-react';
+import { Camera, MapPin, Trash2, Home, Loader2, ExternalLink, ShieldCheck, Lock, Ghost, Sparkles, RefreshCw } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import Link from 'next/link';
 import { useFirestore, useCollection, useMemoFirebase, deleteDocumentNonBlocking, useUser, useAuth } from '@/firebase';
@@ -57,9 +57,12 @@ export function AdminDashboard() {
             <h2 className="text-5xl font-headline font-black text-primary">Admin Access</h2>
             <p className="text-muted-foreground font-bold text-lg">Secure Developer Authentication Required</p>
           </div>
-          <Button onClick={handleUnlock} className="w-full h-24 text-3xl rounded-[2rem] font-black bg-primary hover:bg-primary/90 shadow-xl tracking-tighter">
+          <Button onClick={handleUnlock} className="w-full h-24 text-3xl rounded-[2rem] font-black bg-primary hover:bg-primary/90 shadow-xl tracking-tighter transition-all active:scale-95">
             UNLOCK CONSOLE
           </Button>
+          <p className="text-xs text-muted-foreground/60 font-bold uppercase tracking-widest">
+            Privacy Protected · Cloud Sync Active
+          </p>
         </Card>
       </div>
     );
@@ -93,13 +96,43 @@ export function AdminDashboard() {
         </div>
       </header>
 
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <Card className="rounded-[3rem] p-8 bg-white/60 border-4 border-white shadow-xl flex items-center gap-6">
+          <div className="p-4 bg-primary/10 rounded-2xl">
+            <Camera className="w-8 h-8 text-primary" />
+          </div>
+          <div>
+            <p className="text-sm font-black text-muted-foreground uppercase">Photos</p>
+            <p className="text-3xl font-black">{images.length}</p>
+          </div>
+        </Card>
+        <Card className="rounded-[3rem] p-8 bg-white/60 border-4 border-white shadow-xl flex items-center gap-6">
+          <div className="p-4 bg-accent/10 rounded-2xl">
+            <MapPin className="w-8 h-8 text-accent" />
+          </div>
+          <div>
+            <p className="text-sm font-black text-muted-foreground uppercase">GPS Signals</p>
+            <p className="text-3xl font-black">{locations.length}</p>
+          </div>
+        </Card>
+        <Card className="rounded-[3rem] p-8 bg-white/60 border-4 border-white shadow-xl flex items-center gap-6">
+          <div className="p-4 bg-green-500/10 rounded-2xl">
+            <RefreshCw className={`w-8 h-8 text-green-600 ${isLoading ? 'animate-spin' : ''}`} />
+          </div>
+          <div>
+            <p className="text-sm font-black text-muted-foreground uppercase">Sync Status</p>
+            <p className="text-xl font-black text-green-600">LIVE CLOUD</p>
+          </div>
+        </Card>
+      </div>
+
       <Tabs defaultValue="gallery" className="space-y-12">
         <TabsList className="bg-white/60 border-4 h-24 p-3 rounded-[2.5rem] w-full lg:w-auto shadow-inner">
           <TabsTrigger value="gallery" className="rounded-2xl px-16 h-full text-2xl font-black data-[state=active]:bg-primary data-[state=active]:text-white">
-            Photo Feed ({images.length})
+            Photo Feed
           </TabsTrigger>
           <TabsTrigger value="logs" className="rounded-2xl px-16 h-full text-2xl font-black data-[state=active]:bg-primary data-[state=active]:text-white">
-            GPS Tracker ({locations.length})
+            GPS Tracker
           </TabsTrigger>
         </TabsList>
 
@@ -116,8 +149,9 @@ export function AdminDashboard() {
                   <img src={img.imageStoragePath} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110" alt="Capture" />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity p-8 flex flex-col justify-end">
                     <div className="mb-4">
-                      <p className="text-xs text-white/60 font-black uppercase tracking-widest mb-1">User ID</p>
+                      <p className="text-xs text-white/60 font-black uppercase tracking-widest mb-1">Session ID</p>
                       <p className="text-sm text-white font-bold">{img.userId?.slice(0, 12) || 'Anonymous'}...</p>
+                      <p className="text-[10px] text-primary font-black uppercase mt-2">{new Date(img.timestamp).toLocaleTimeString()}</p>
                     </div>
                     <Button 
                       variant="destructive" 
