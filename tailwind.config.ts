@@ -10,8 +10,8 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        body: ['Inter', 'sans-serif'],
-        headline: ['Inter', 'sans-serif'],
+        body: ['Comic Neue', 'cursive'],
+        headline: ['Comic Neue', 'cursive'],
         code: ['monospace'],
       },
       colors: {

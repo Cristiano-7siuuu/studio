@@ -1,3 +1,16 @@
 {
-  "placeholderImages": []
+  "placeholderImages": [
+    {
+      "id": "hero-couple",
+      "description": "A happy couple smiling together",
+      "imageUrl": "https://picsum.photos/seed/love1/800/600",
+      "imageHint": "happy couple"
+    },
+    {
+      "id": "app-logo",
+      "description": "A romantic heart shaped lens icon",
+      "imageUrl": "https://picsum.photos/seed/heart/200/200",
+      "imageHint": "pink heart"
+    }
+  ]
 }
