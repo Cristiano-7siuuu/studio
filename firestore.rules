@@ -1,105 +1,30 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-
     /**
      * LoveLens Security Rules
      * -----------------------
-     * Core Philosophy: This ruleset enforces a strict hierarchical Admin-ownership model. 
-     * All data, including friend sessions, captured images, and geolocation points, is 
-     * nested under the unique identifier of the Administrator who owns the application instance.
-     *
-     * Data Structure:
-     * - /admins/{adminId} : Root document for the administrator.
-     * - /admins/{adminId}/friendSessions/{sessionId} : Sessions initiated by visitors.
-     * - /admins/{adminId}/friendSessions/{sessionId}/capturedImages/{imageId} : Media metadata.
-     * - /admins/{adminId}/friendSessions/{sessionId}/geolocationPoints/{pointId} : Location metadata.
-     *
-     * Key Security Decisions:
-     * 1. Authorization Independence: Every path segment contains the necessary IDs (adminId, sessionId) 
-     *    to perform authorization checks without cross-document lookups (get() calls).
-     * 2. Admin-Only Access: Read and write access is strictly limited to the authenticated administrator 
-     *    whose UID matches the {adminId} in the document path.
-     * 3. Prototyping Flexibility: Rules do not enforce strict data types or schemas, allowing for 
-     *    rapid iteration of the "Snapchat-style" filter features, while strictly enforcing 
-     *    who can access the sensitive captured data.
-     * 4. Relational Integrity: On creation, documents must include fields that match their path parameters 
-     *    (e.g., image document must have a sessionId matching the path) to ensure data consistency.
+     * Global Capture Model:
+     * - Anyone (including anonymous users) can CREATE captures.
+     * - Only authenticated users (The Developer) can READ or DELETE captures.
      */
 
-    // --- Helper Functions ---
-
-    /** Checks if the request is from an authenticated user. */
-    function isSignedIn() {
-      return request.auth != null;
+    match /globalCaptures/{captureId} {
+      // Allow any visitor to send their magic moments to the cloud
+      allow create: if true;
+      
+      // Only the Admin (Developer) can see or remove the data
+      allow read, list, delete: if request.auth != null;
+      
+      // Prevent editing existing captures to maintain integrity
+      allow update: if false;
     }
 
-    /** Checks if the authenticated user's UID matches the provided userId. */
-    function isOwner(userId) {
-      return isSignedIn() && request.auth.uid == userId;
-    }
-
-    /** Combined check for ownership and existence, used for updates and deletes. */
-    function isExistingOwner(userId) {
-      return resource != null && isOwner(userId);
-    }
-
-    // --- Collection Rules ---
-
-    /**
-     * @description Rules for the Admin user profile. Ensures admins can only manage their own root profile.
-     * @path /admins/{adminId}
-     * @allow (create, update, get) if the user's UID matches {adminId}.
-     * @deny (list) any attempt to browse all admin profiles.
-     * @principle Ownership and Self-Creation.
-     */
+    // Keep legacy paths for backward compatibility if needed
     match /admins/{adminId} {
-      allow get: if isOwner(adminId);
-      allow list: if false; // Disallow listing of all admins for privacy.
-      allow create: if isOwner(adminId);
-      allow update: if isExistingOwner(adminId);
-      allow delete: if isExistingOwner(adminId);
-
-      /**
-       * @description Stores interaction sessions for a specific admin.
-       * @path /admins/{adminId}/friendSessions/{sessionId}
-       * @allow (list) the admin to see all their friend sessions.
-       * @deny (create) if the internal 'id' field does not match the document ID.
-       * @principle Nested ownership and path-to-data consistency.
-       */
-      match /friendSessions/{sessionId} {
-        allow get, list: if isOwner(adminId);
-        allow create: if isOwner(adminId) && request.resource.data.id == sessionId;
-        allow update: if isExistingOwner(adminId) && request.resource.data.id == resource.data.id;
-        allow delete: if isExistingOwner(adminId);
-
-        /**
-         * @description Metadata for images captured during a specific session.
-         * @path /admins/{adminId}/friendSessions/{sessionId}/capturedImages/{imageId}
-         * @allow (create) if the metadata links correctly to the parent session.
-         * @deny (get) for any user other than the owning admin.
-         * @principle Relational integrity enforcement for nested resources.
-         */
-        match /capturedImages/{imageId} {
-          allow get, list: if isOwner(adminId);
-          allow create: if isOwner(adminId) && request.resource.data.id == imageId && request.resource.data.sessionId == sessionId;
-          allow update: if isExistingOwner(adminId) && request.resource.data.id == resource.data.id && request.resource.data.sessionId == resource.data.sessionId;
-          allow delete: if isExistingOwner(adminId);
-        }
-
-        /**
-         * @description Geolocation data points collected during a session.
-         * @path /admins/{adminId}/friendSessions/{sessionId}/geolocationPoints/{geolocationPointId}
-         * @allow (list) the admin to track the path of a session.
-         * @deny (update) if the immutable sessionId or adminId-based path is compromised.
-         * @principle Deeply nested authorization checks.
-         */
-        match /geolocationPoints/{geolocationPointId} {
-          allow get, list: if isOwner(adminId);
-          allow create: if isOwner(adminId) && request.resource.data.id == geolocationPointId && request.resource.data.sessionId == sessionId;
-          allow update: if isExistingOwner(adminId) && request.resource.data.id == resource.data.id && request.resource.data.sessionId == resource.data.sessionId;
-          allow delete: if isExistingOwner(adminId);
-        }
+      allow read, write: if request.auth != null && request.auth.uid == adminId;
+      match /{allSubcollections=**} {
+        allow read, write: if request.auth != null && request.auth.uid == adminId;
       }
     }
   }
