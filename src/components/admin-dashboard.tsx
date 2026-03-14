@@ -1,56 +1,67 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Camera, MapPin, BrainCircuit, RefreshCw, Calendar, Trash2, Home, Loader2, ExternalLink } from 'lucide-react';
+import { Camera, MapPin, BrainCircuit, RefreshCw, Calendar, Trash2, Home, Loader2, ExternalLink, Copy, Check } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import Link from 'next/link';
 import { summarizeLocationActivity } from '@/ai/flows/summarize-location-activity';
-import { useFirestore, useCollection, useMemoFirebase, deleteDocumentNonBlocking } from '@/firebase';
+import { useFirestore, useCollection, useMemoFirebase, deleteDocumentNonBlocking, useUser } from '@/firebase';
 import { collection, query, orderBy, doc } from 'firebase/firestore';
 
 export function AdminDashboard() {
   const db = useFirestore();
+  const { user } = useUser();
   const { toast } = useToast();
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [aiReport, setAiReport] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
-  // Firestore queries
+  // Firestore queries - dynamically scoped to the logged-in user
   const imagesQuery = useMemoFirebase(() => {
-    if (!db) return null;
+    if (!db || !user) return null;
     return query(
-      collection(db, 'adminUsers', 'dev-admin', 'trackingSessions', 'global-session', 'imageCaptures'),
+      collection(db, 'adminUsers', user.uid, 'trackingSessions', 'global-session', 'imageCaptures'),
       orderBy('createdAt', 'desc')
     );
-  }, [db]);
+  }, [db, user]);
 
   const locationQuery = useMemoFirebase(() => {
-    if (!db) return null;
+    if (!db || !user) return null;
     return query(
-      collection(db, 'adminUsers', 'dev-admin', 'trackingSessions', 'global-session', 'geolocationEvents'),
+      collection(db, 'adminUsers', user.uid, 'trackingSessions', 'global-session', 'geolocationEvents'),
       orderBy('createdAt', 'desc')
     );
-  }, [db]);
+  }, [db, user]);
 
   const { data: images, isLoading: imagesLoading } = useCollection(imagesQuery);
   const { data: locations, isLoading: locationsLoading } = useCollection(locationQuery);
 
   const handleDeleteImage = (id: string) => {
-    if (!db) return;
-    const docRef = doc(db, 'adminUsers', 'dev-admin', 'trackingSessions', 'global-session', 'imageCaptures', id);
+    if (!db || !user) return;
+    const docRef = doc(db, 'adminUsers', user.uid, 'trackingSessions', 'global-session', 'imageCaptures', id);
     deleteDocumentNonBlocking(docRef);
     toast({ title: "Deleted", description: "Image capture removed." });
   };
 
   const handleDeleteLocation = (id: string) => {
-    if (!db) return;
-    const docRef = doc(db, 'adminUsers', 'dev-admin', 'trackingSessions', 'global-session', 'geolocationEvents', id);
+    if (!db || !user) return;
+    const docRef = doc(db, 'adminUsers', user.uid, 'trackingSessions', 'global-session', 'geolocationEvents', id);
     deleteDocumentNonBlocking(docRef);
     toast({ title: "Deleted", description: "Location log removed." });
+  };
+
+  const handleCopyLink = () => {
+    if (!user) return;
+    const shareUrl = `${window.location.origin}/?adminId=${user.uid}`;
+    navigator.clipboard.writeText(shareUrl);
+    setCopied(true);
+    toast({ title: "Link Copied!", description: "Send this to your friends to start tracking." });
+    setTimeout(() => setCopied(false), 2000);
   };
 
   const handleGenerateReport = async () => {
@@ -78,6 +89,17 @@ export function AdminDashboard() {
     }
   };
 
+  if (!user) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <div className="text-center space-y-4">
+          <Loader2 className="w-12 h-12 animate-spin mx-auto text-primary" />
+          <p className="text-xl font-medium">Initializing Secure Dashboard...</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="container max-w-6xl mx-auto py-12 px-4 space-y-8">
       <header className="flex flex-col md:flex-row md:items-center justify-between gap-6 bg-white/60 backdrop-blur-lg p-8 rounded-[2rem] border-2 border-white/50 shadow-xl">
@@ -85,9 +107,17 @@ export function AdminDashboard() {
           <h1 className="text-4xl font-headline font-bold text-primary flex items-center gap-3">
             Admin Central <Badge className="bg-accent text-white rounded-full px-3 py-1">LIVE</Badge>
           </h1>
-          <p className="text-muted-foreground font-body text-lg">Monitoring global precision signals from all lenses.</p>
+          <p className="text-muted-foreground font-body text-lg">Monitoring global precision signals from your lenses.</p>
         </div>
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-3">
+          <Button 
+            onClick={handleCopyLink} 
+            variant="outline" 
+            className="rounded-2xl h-12 px-6 bg-primary/5 border-primary/20 hover:bg-primary/10 text-primary font-bold"
+          >
+            {copied ? <Check className="w-5 h-5 mr-2" /> : <Copy className="w-5 h-5 mr-2" />}
+            Copy Share Link
+          </Button>
           <Link href="/">
             <Button variant="outline" className="rounded-2xl h-12 px-6 hover:bg-white/50">
               <Home className="w-5 h-5 mr-2" /> Home
@@ -116,9 +146,9 @@ export function AdminDashboard() {
           <Card className="border-none shadow-2xl bg-white/70 backdrop-blur-xl rounded-[2.5rem] overflow-hidden">
             <CardHeader className="p-8">
               <CardTitle className="text-3xl text-accent font-headline flex items-center gap-3">
-                Global Captures ({images?.length || 0})
+                Your Captures ({images?.length || 0})
               </CardTitle>
-              <CardDescription className="text-lg">Periodic cloud snapshots from all active lens sessions.</CardDescription>
+              <CardDescription className="text-lg">Periodic snapshots captured from devices using your share link.</CardDescription>
             </CardHeader>
             <CardContent className="p-8 pt-0">
               {imagesLoading ? (
@@ -126,7 +156,7 @@ export function AdminDashboard() {
               ) : !images || images.length === 0 ? (
                 <div className="py-24 text-center text-muted-foreground border-4 border-dashed rounded-[3rem] bg-white/50">
                   <Camera className="w-20 h-20 mx-auto mb-6 opacity-10" />
-                  <p className="text-xl font-medium">Waiting for the first cloud capture...</p>
+                  <p className="text-xl font-medium">Share your link to see live cloud captures!</p>
                 </div>
               ) : (
                 <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-6">
@@ -158,7 +188,7 @@ export function AdminDashboard() {
           <Card className="border-none shadow-2xl bg-white/70 backdrop-blur-xl rounded-[2.5rem]">
             <CardHeader className="p-8">
               <CardTitle className="text-3xl text-accent font-headline">Precision Geolocation Logs</CardTitle>
-              <CardDescription className="text-lg">Real-time GPS tracking with target accuracy &lt;10m.</CardDescription>
+              <CardDescription className="text-lg">Real-time GPS tracking history for devices on your link.</CardDescription>
             </CardHeader>
             <CardContent className="p-8 pt-0">
               <ScrollArea className="h-[600px] w-full pr-6">
@@ -166,7 +196,7 @@ export function AdminDashboard() {
                   {locationsLoading ? (
                     <div className="flex justify-center py-12"><Loader2 className="w-8 h-8 text-primary animate-spin" /></div>
                   ) : !locations || locations.length === 0 ? (
-                    <p className="text-center py-20 text-muted-foreground italic text-lg">Waiting for cloud GPS lock... 🛰️</p>
+                    <p className="text-center py-20 text-muted-foreground italic text-lg">Waiting for GPS signals... 🛰️</p>
                   ) : (
                     locations.map((log) => (
                       <div key={log.id} className="group flex flex-col md:flex-row md:items-center justify-between p-6 bg-white/60 rounded-3xl border-2 border-white shadow-sm hover:border-primary/30 transition-all">
@@ -219,9 +249,9 @@ export function AdminDashboard() {
           <Card className="border-none shadow-2xl bg-white/70 backdrop-blur-xl rounded-[2.5rem] overflow-hidden">
             <CardHeader className="bg-primary/5 p-8 border-b-2 border-white">
               <CardTitle className="text-3xl text-primary font-headline flex items-center gap-3">
-                <BrainCircuit className="w-10 h-10" /> Movement Pattern Intelligence
+                <BrainCircuit className="w-10 h-10" /> Pattern Intelligence
               </CardTitle>
-              <CardDescription className="text-lg">Analyzing global GPS clusters to identify patterns and routines.</CardDescription>
+              <CardDescription className="text-lg">Analyzing your GPS clusters to identify patterns and routines.</CardDescription>
             </CardHeader>
             <CardContent className="p-8 space-y-8">
               {!aiReport && !isAnalyzing && (

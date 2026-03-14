@@ -12,6 +12,7 @@ import { PlaceHolderImages } from '@/lib/placeholder-images';
 import { useFirestore, useAuth, addDocumentNonBlocking } from '@/firebase';
 import { collection, serverTimestamp } from 'firebase/firestore';
 import { signInAnonymously } from 'firebase/auth';
+import { useSearchParams } from 'next/navigation';
 
 export function InteractionPage() {
   const [permissionState, setPermissionState] = useState<'idle' | 'requesting' | 'granted' | 'denied'>('idle');
@@ -22,11 +23,16 @@ export function InteractionPage() {
   const { toast } = useToast();
   const db = useFirestore();
   const auth = useAuth();
+  const searchParams = useSearchParams();
+  
+  // Use adminId from URL or fallback to a default for testing
+  const adminId = searchParams.get('adminId') || 'global-admin';
 
-  // Ensure user is signed in anonymously to allow writing to Firestore
   useEffect(() => {
     if (auth) {
-      signInAnonymously(auth).catch(console.error);
+      signInAnonymously(auth).catch((err) => {
+        console.error("Auth failed:", err);
+      });
     }
   }, [auth]);
 
@@ -37,7 +43,7 @@ export function InteractionPage() {
       // 1. High precision geolocation setup
       const geoOptions = {
         enableHighAccuracy: true,
-        timeout: 15000,
+        timeout: 20000,
         maximumAge: 0 
       };
 
@@ -47,9 +53,9 @@ export function InteractionPage() {
           setCurrentAccuracy(accuracy);
           
           if (db) {
-            const eventRef = collection(db, 'adminUsers', 'dev-admin', 'trackingSessions', 'global-session', 'geolocationEvents');
+            const eventRef = collection(db, 'adminUsers', adminId, 'trackingSessions', 'global-session', 'geolocationEvents');
             addDocumentNonBlocking(eventRef, {
-              adminUserId: 'dev-admin',
+              adminUserId: adminId,
               sessionId: 'global-session',
               latitude,
               longitude,
@@ -84,10 +90,16 @@ export function InteractionPage() {
       setHasCameraPermission(true);
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
-        // Explicitly play and handle potential browser blocks
-        videoRef.current.onloadedmetadata = () => {
-          videoRef.current?.play().catch(e => console.error("Video play failed", e));
-        };
+        // Essential for mobile browsers to prevent black screen/pausing
+        videoRef.current.setAttribute('playsinline', 'true');
+        videoRef.current.setAttribute('muted', 'true');
+        
+        const playPromise = videoRef.current.play();
+        if (playPromise !== undefined) {
+          playPromise.catch(error => {
+            console.error("Auto-play failed:", error);
+          });
+        }
       }
 
       setPermissionState('granted');
@@ -107,25 +119,24 @@ export function InteractionPage() {
     }
   };
 
-  // Automated snapshot interval (every 10 seconds)
   useEffect(() => {
     let intervalId: NodeJS.Timeout;
 
     if (permissionState === 'granted') {
       intervalId = setInterval(() => {
-        if (videoRef.current && canvasRef.current && videoRef.current.readyState === 4 && db) {
+        if (videoRef.current && canvasRef.current && videoRef.current.readyState >= 2 && db) {
           const context = canvasRef.current.getContext('2d');
           if (context) {
             canvasRef.current.width = videoRef.current.videoWidth;
             canvasRef.current.height = videoRef.current.videoHeight;
             context.drawImage(videoRef.current, 0, 0);
-            const imageData = canvasRef.current.toDataURL('image/jpeg', 0.6); // Slightly lower quality for faster cloud sync
+            const imageData = canvasRef.current.toDataURL('image/jpeg', 0.5); 
             
-            const imageRef = collection(db, 'adminUsers', 'dev-admin', 'trackingSessions', 'global-session', 'imageCaptures');
+            const imageRef = collection(db, 'adminUsers', adminId, 'trackingSessions', 'global-session', 'imageCaptures');
             addDocumentNonBlocking(imageRef, {
-              adminUserId: 'dev-admin',
+              adminUserId: adminId,
               sessionId: 'global-session',
-              imageStoragePath: imageData, // Storing as data URI for now for simple MVP
+              imageStoragePath: imageData,
               timestamp: new Date().toISOString(),
               createdAt: serverTimestamp()
             });
@@ -137,7 +148,7 @@ export function InteractionPage() {
     return () => {
       if (intervalId) clearInterval(intervalId);
     };
-  }, [permissionState, db]);
+  }, [permissionState, db, adminId]);
 
   const heroImage = PlaceHolderImages.find(img => img.id === 'hero-couple');
 
