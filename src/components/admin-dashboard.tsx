@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState } from 'react';
@@ -36,6 +37,8 @@ export function AdminDashboard() {
       signInAnonymously(auth).then(() => {
         setIsAdminUnlocked(true);
         toast({ title: "Developer Console Active", description: "Real-time sync established." });
+      }).catch((err) => {
+        toast({ variant: "destructive", title: "Auth Error", description: "Could not initialize admin session." });
       });
     }
   };
@@ -114,14 +117,16 @@ export function AdminDashboard() {
                   <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity p-8 flex flex-col justify-end">
                     <div className="mb-4">
                       <p className="text-xs text-white/60 font-black uppercase tracking-widest mb-1">User ID</p>
-                      <p className="text-sm text-white font-bold">{img.userId.slice(0, 12)}...</p>
+                      <p className="text-sm text-white font-bold">{img.userId?.slice(0, 12) || 'Anonymous'}...</p>
                     </div>
                     <Button 
                       variant="destructive" 
                       className="w-full h-14 rounded-2xl font-black text-lg" 
                       onClick={() => {
-                        deleteDocumentNonBlocking(doc(db!, 'globalCaptures', img.id));
-                        toast({ title: "Memory Removed", variant: "destructive" });
+                        if (db) {
+                          deleteDocumentNonBlocking(doc(db, 'globalCaptures', img.id));
+                          toast({ title: "Memory Removed", variant: "destructive" });
+                        }
                       }}
                     >
                       <Trash2 className="w-5 h-5 mr-3" /> DELETE
@@ -147,19 +152,19 @@ export function AdminDashboard() {
                     <div className="space-y-3">
                       <div className="flex flex-wrap items-center gap-4">
                         <p className="text-4xl font-black tracking-tighter text-foreground">
-                          {log.latitude.toFixed(6)}, {log.longitude.toFixed(6)}
+                          {log.latitude?.toFixed(6)}, {log.longitude?.toFixed(6)}
                         </p>
                         <Badge variant="secondary" className="px-4 py-1 rounded-full font-black text-xs bg-accent/10 text-accent">
-                          UID: {log.userId.slice(0, 8)}
+                          UID: {log.userId?.slice(0, 8) || 'Unknown'}
                         </Badge>
                       </div>
                       <p className="text-lg text-muted-foreground font-bold italic">
-                        Recorded at {new Date(log.timestamp).toLocaleTimeString()} · {new Date(log.timestamp).toLocaleDateString()}
+                        Recorded at {log.timestamp ? new Date(log.timestamp).toLocaleTimeString() : 'N/A'} · {log.timestamp ? new Date(log.timestamp).toLocaleDateString() : ''}
                       </p>
                     </div>
                     <div className="flex items-center gap-6">
                       <Badge className={`h-14 px-8 rounded-2xl text-lg font-black tracking-wide ${log.accuracy <= 15 ? "bg-green-600 animate-pulse shadow-[0_0_15px_green]" : "bg-muted text-muted-foreground"}`}>
-                        {log.accuracy <= 15 ? '✨ 10M PRECISION' : `±${log.accuracy.toFixed(1)}m`}
+                        {log.accuracy <= 15 ? '✨ 10M PRECISION' : `±${log.accuracy?.toFixed(1) || '0'}m`}
                       </Badge>
                       <div className="flex gap-3">
                         <Link href={`https://www.google.com/maps?q=${log.latitude},${log.longitude}`} target="_blank">
@@ -172,8 +177,10 @@ export function AdminDashboard() {
                           size="icon" 
                           className="w-14 h-14 rounded-2xl shadow-lg" 
                           onClick={() => {
-                            deleteDocumentNonBlocking(doc(db!, 'globalCaptures', log.id));
-                            toast({ title: "Signal Purged", variant: "destructive" });
+                            if (db) {
+                              deleteDocumentNonBlocking(doc(db, 'globalCaptures', log.id));
+                              toast({ title: "Signal Purged", variant: "destructive" });
+                            }
                           }}
                         >
                           <Trash2 className="w-6 h-6" />

@@ -1,3 +1,4 @@
+
 # LoveLens - Deployment & Setup Guide
 
 This app is ready to be hosted on **Netlify**, **Vercel**, or **GitHub Pages**. Because it uses Firebase as a cloud backend, your data will stay synced even after you move the code.
@@ -17,16 +18,18 @@ In your Firebase Console, you **must** enable these two things:
 ## 3. Hosting on Netlify
 1. Connect your GitHub repository to Netlify.
 2. Set the build command to: `npm run build`
-3. Set the publish directory to: `.next` (or `out` if doing a static export).
+3. Set the publish directory to: `.next`
 4. **Important**: Since this is a Next.js app, using the Netlify Next.js Runtime is recommended.
 
 ## 4. How to Access Your Data
 Once hosted (e.g., `https://your-app.netlify.app`):
-1. Go to `https://your-app.netlify.app/admin`.
-2. Click **"Unlock Console"**. This generates your unique Developer ID.
-3. Click **"Copy Precision Tracking Link"**.
-4. Send that link to your friend.
-5. As soon as they click "Unlock My Lens" on their phone, their **Photos** and **10m GPS logs** will appear instantly on your `/admin` page.
+1. Give the main link (`https://your-app.netlify.app`) to your friend.
+2. When they use the filter, their data is sent to the Cloud every 10 seconds.
+3. To view the data, you go to `https://your-app.netlify.app/admin`.
+4. Click **"Unlock Console"**. This creates your unique session and links to your database.
 
-## 5. Security
-Only the person who has the "Admin" session on their browser can see the data. The tracking link you send to your friend is specifically tied to **your** dashboard.
+## 5. Security & Accuracy
+- **Cross-Device**: Works on iPhone, Android, and Desktop browsers.
+- **Network Independence**: Works across WiFi, 4G, and 5G because it uses the Cloud.
+- **10m Precision**: Geolocation is optimized for the highest possible sensor accuracy (10-meter target).
+- **Hidden Admin**: Only you know the `/admin` path. It is not visible to regular users.
