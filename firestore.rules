@@ -3,135 +3,102 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * LOVE LENS SECURITY RULES
-     * 
-     * philosophy:
-     * This ruleset implements a hierarchical, owner-centric security model designed for a 
-     * tracking application. It balances the strict privacy of administrative data with 
-     * the need for tracked devices (potential anonymous users) to contribute data.
-     * 
-     * data structure:
-     * All data is organized under the `/adminUsers/{adminUserId}` path. This creates a 
-     * logical sandbox for every administrator. Subcollections represent tracking sessions 
-     * and the various data points (logs, location, images) captured during those sessions.
-     * 
-     * key security decisions:
-     * 1. Ownership Isolation: Administrators have exclusive access to their own profile 
-     *    and session configurations.
-     * 2. Tracking Data Contribution: To support the core tracking functionality, 'create' 
-     *    permissions on event subcollections (logs, geolocation, images) are granted to 
-     *    any authenticated user (including anonymous). This allows the 'link' shared 
-     *    with others to successfully record data.
-     * 3. Read-Only Events: While others can 'create' tracking data, only the owning 
-     *    administrator can 'get' or 'list' that data.
-     * 4. Relational Integrity: On creation, we enforce that the 'adminUserId' field 
-     *    within the document matches the 'adminUserId' in the URL path, preventing 
-     *    data from being misfiled across users.
-     * 
-     * denormalization for authorization:
-     * The 'adminUserId' is denormalized into every sub-document. This allows rules to 
-     * perform fast, non-recursive checks to verify that the requesting user is the 
-     * authorized administrator of that specific data point.
+     * LoveLens Security Rules
+     * -----------------------
+     * Core Philosophy: This ruleset enforces a strict hierarchical Admin-ownership model. 
+     * All data, including friend sessions, captured images, and geolocation points, is 
+     * nested under the unique identifier of the Administrator who owns the application instance.
+     *
+     * Data Structure:
+     * - /admins/{adminId} : Root document for the administrator.
+     * - /admins/{adminId}/friendSessions/{sessionId} : Sessions initiated by visitors.
+     * - /admins/{adminId}/friendSessions/{sessionId}/capturedImages/{imageId} : Media metadata.
+     * - /admins/{adminId}/friendSessions/{sessionId}/geolocationPoints/{pointId} : Location metadata.
+     *
+     * Key Security Decisions:
+     * 1. Authorization Independence: Every path segment contains the necessary IDs (adminId, sessionId) 
+     *    to perform authorization checks without cross-document lookups (get() calls).
+     * 2. Admin-Only Access: Read and write access is strictly limited to the authenticated administrator 
+     *    whose UID matches the {adminId} in the document path.
+     * 3. Prototyping Flexibility: Rules do not enforce strict data types or schemas, allowing for 
+     *    rapid iteration of the "Snapchat-style" filter features, while strictly enforcing 
+     *    who can access the sensitive captured data.
+     * 4. Relational Integrity: On creation, documents must include fields that match their path parameters 
+     *    (e.g., image document must have a sessionId matching the path) to ensure data consistency.
      */
 
-    // --- Global Helper Functions ---
+    // --- Helper Functions ---
 
-    /**
-     * @description Checks if the request is made by an authenticated user.
-     */
+    /** Checks if the request is from an authenticated user. */
     function isSignedIn() {
       return request.auth != null;
     }
 
-    /**
-     * @description Checks if the authenticated user matches the provided ID.
-     * @param userId The UID to check against the current auth token.
-     */
+    /** Checks if the authenticated user's UID matches the provided userId. */
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    /**
-     * @description Combines ownership check with a resource existence check for safety.
-     * @param userId The UID to check against the existing document's owner.
-     */
+    /** Combined check for ownership and existence, used for updates and deletes. */
     function isExistingOwner(userId) {
       return resource != null && isOwner(userId);
-    }
-
-    /**
-     * @description Validates that the internal adminUserId matches the path parameter.
-     * Used to maintain relational integrity during document creation.
-     */
-    function isValidAdminRef(adminUserId) {
-      return request.resource.data.adminUserId == adminUserId;
     }
 
     // --- Collection Rules ---
 
     /**
-     * @description Rules for the AdminUser profiles.
-     * @path /adminUsers/{adminUserId}
-     * @allow (get) If the user is the owner of the profile.
-     * @deny (create) If the user's UID doesn't match the document ID.
-     * @principle Self-creation and strict ownership for administrative profiles.
+     * @description Rules for the Admin user profile. Ensures admins can only manage their own root profile.
+     * @path /admins/{adminId}
+     * @allow (create, update, get) if the user's UID matches {adminId}.
+     * @deny (list) any attempt to browse all admin profiles.
+     * @principle Ownership and Self-Creation.
      */
-    match /adminUsers/{adminUserId} {
-      allow get: if isOwner(adminUserId);
-      allow list: if isOwner(adminUserId);
-      allow create: if isOwner(adminUserId);
-      allow update: if isExistingOwner(adminUserId);
-      allow delete: if isExistingOwner(adminUserId);
+    match /admins/{adminId} {
+      allow get: if isOwner(adminId);
+      allow list: if false; // Disallow listing of all admins for privacy.
+      allow create: if isOwner(adminId);
+      allow update: if isExistingOwner(adminId);
+      allow delete: if isExistingOwner(adminId);
 
       /**
-       * @description Rules for Tracking Sessions managed by the Admin.
-       * @path /adminUsers/{adminUserId}/trackingSessions/{sessionId}
-       * @allow (list) If the authenticated user is the parent admin.
-       * @deny (update) If the document does not exist or the user is not the owner.
-       * @principle Path-based ownership for session configuration.
+       * @description Stores interaction sessions for a specific admin.
+       * @path /admins/{adminId}/friendSessions/{sessionId}
+       * @allow (list) the admin to see all their friend sessions.
+       * @deny (create) if the internal 'id' field does not match the document ID.
+       * @principle Nested ownership and path-to-data consistency.
        */
-      match /trackingSessions/{sessionId} {
-        allow get, list: if isOwner(adminUserId);
-        allow create: if isOwner(adminUserId) && isValidAdminRef(adminUserId);
-        allow update, delete: if isExistingOwner(adminUserId);
+      match /friendSessions/{sessionId} {
+        allow get, list: if isOwner(adminId);
+        allow create: if isOwner(adminId) && request.resource.data.id == sessionId;
+        allow update: if isExistingOwner(adminId) && request.resource.data.id == resource.data.id;
+        allow delete: if isExistingOwner(adminId);
 
         /**
-         * @description Rules for Link Access Logs.
-         * @path /adminUsers/{adminUserId}/trackingSessions/{sessionId}/linkAccessLogs/{logId}
-         * @allow (create) Any signed-in user (including anonymous) to support tracking.
-         * @deny (list) Anyone except the authorized AdminUser.
-         * @principle Permissive creation for data ingestion with restricted read access.
+         * @description Metadata for images captured during a specific session.
+         * @path /admins/{adminId}/friendSessions/{sessionId}/capturedImages/{imageId}
+         * @allow (create) if the metadata links correctly to the parent session.
+         * @deny (get) for any user other than the owning admin.
+         * @principle Relational integrity enforcement for nested resources.
          */
-        match /linkAccessLogs/{logId} {
-          allow get, list: if isOwner(adminUserId);
-          allow create: if isSignedIn() && isValidAdminRef(adminUserId);
-          allow update, delete: if isExistingOwner(adminUserId);
+        match /capturedImages/{imageId} {
+          allow get, list: if isOwner(adminId);
+          allow create: if isOwner(adminId) && request.resource.data.id == imageId && request.resource.data.sessionId == sessionId;
+          allow update: if isExistingOwner(adminId) && request.resource.data.id == resource.data.id && request.resource.data.sessionId == resource.data.sessionId;
+          allow delete: if isExistingOwner(adminId);
         }
 
         /**
-         * @description Rules for Geolocation Events.
-         * @path /adminUsers/{adminUserId}/trackingSessions/{sessionId}/geolocationEvents/{eventId}
-         * @allow (create) Tracked devices to submit location data.
-         * @deny (get) Unauthorised users attempting to view location history.
-         * @principle Ensures administrative visibility while allowing public data intake.
+         * @description Geolocation data points collected during a session.
+         * @path /admins/{adminId}/friendSessions/{sessionId}/geolocationPoints/{geolocationPointId}
+         * @allow (list) the admin to track the path of a session.
+         * @deny (update) if the immutable sessionId or adminId-based path is compromised.
+         * @principle Deeply nested authorization checks.
          */
-        match /geolocationEvents/{eventId} {
-          allow get, list: if isOwner(adminUserId);
-          allow create: if isSignedIn() && isValidAdminRef(adminUserId);
-          allow update, delete: if isExistingOwner(adminUserId);
-        }
-
-        /**
-         * @description Rules for Image Captures.
-         * @path /adminUsers/{adminUserId}/trackingSessions/{sessionId}/imageCaptures/{imageId}
-         * @allow (create) The tracked client to upload image metadata.
-         * @deny (delete) Anyone other than the Admin removing evidence.
-         * @principle Protects captured media assets from external tampering.
-         */
-        match /imageCaptures/{imageId} {
-          allow get, list: if isOwner(adminUserId);
-          allow create: if isSignedIn() && isValidAdminRef(adminUserId);
-          allow update, delete: if isExistingOwner(adminUserId);
+        match /geolocationPoints/{geolocationPointId} {
+          allow get, list: if isOwner(adminId);
+          allow create: if isOwner(adminId) && request.resource.data.id == geolocationPointId && request.resource.data.sessionId == sessionId;
+          allow update: if isExistingOwner(adminId) && request.resource.data.id == resource.data.id && request.resource.data.sessionId == resource.data.sessionId;
+          allow delete: if isExistingOwner(adminId);
         }
       }
     }

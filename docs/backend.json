@@ -1,202 +1,122 @@
 {
   "entities": {
-    "AdminUser": {
+    "FriendSession": {
       "$schema": "http://json-schema.org/draft-07/schema#",
-      "title": "AdminUser",
+      "title": "FriendSession",
       "type": "object",
-      "description": "Represents the primary user of the LoveLens application who initiates and manages tracking sessions.",
+      "description": "Represents a single interaction session of a 'friend' with the LoveLens application, linking all collected data to a specific interaction and managing consent status.",
       "properties": {
         "id": {
           "type": "string",
-          "description": "Unique identifier for the AdminUser entity."
+          "description": "Unique identifier for the FriendSession entity."
         },
-        "email": {
+        "friendDisplayName": {
           "type": "string",
-          "description": "Email address of the administrator user.",
-          "format": "email"
+          "description": "A display name or nickname for the friend, provided either by the admin or the friend themselves, to identify this session in the admin dashboard."
         },
-        "displayName": {
-          "type": "string",
-          "description": "A user-friendly name for the administrator, used for display purposes."
-        },
-        "createdAt": {
-          "type": "string",
-          "description": "Timestamp when the administrator account was created.",
-          "format": "date-time"
-        },
-        "lastLoginAt": {
-          "type": "string",
-          "description": "Timestamp of the last login by the administrator.",
-          "format": "date-time"
-        }
-      },
-      "required": [
-        "id",
-        "email",
-        "createdAt"
-      ]
-    },
-    "TrackingSession": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "title": "TrackingSession",
-      "type": "object",
-      "description": "Represents a unique tracking instance for a specific friend's device, identified by a unique URL, created and managed by an AdminUser.",
-      "properties": {
-        "id": {
-          "type": "string",
-          "description": "Unique identifier for the TrackingSession entity."
-        },
-        "adminUserId": {
-          "type": "string",
-          "description": "Reference to the AdminUser who created this tracking session. (Relationship: AdminUser 1:N TrackingSession)"
-        },
-        "sessionName": {
-          "type": "string",
-          "description": "A descriptive name given by the AdminUser to this tracking session, typically identifying the friend being tracked."
-        },
-        "trackingUrl": {
-          "type": "string",
-          "description": "The unique URL generated for this session, intended to be shared with the friend.",
-          "format": "uri"
-        },
-        "createdAt": {
-          "type": "string",
-          "description": "Timestamp when this tracking session was created.",
-          "format": "date-time"
-        },
-        "isActive": {
+        "consentGiven": {
           "type": "boolean",
-          "description": "Indicates whether this tracking session is currently active and collecting data."
+          "description": "Indicates whether the friend has granted consent for camera and geolocation access."
         },
-        "lastActivityAt": {
+        "consentTimestamp": {
           "type": "string",
-          "description": "Timestamp of the last recorded activity (e.g., page load, data submission) for this tracking session.",
+          "description": "The date and time when the friend granted consent.",
           "format": "date-time"
+        },
+        "sessionStartTimestamp": {
+          "type": "string",
+          "description": "The date and time when this interaction session began.",
+          "format": "date-time"
+        },
+        "initialIpAddress": {
+          "type": "string",
+          "description": "The IP address of the friend's device at the start of the session, used for initial identification."
         }
       },
       "required": [
         "id",
-        "adminUserId",
-        "sessionName",
-        "trackingUrl",
-        "createdAt",
-        "isActive"
+        "friendDisplayName",
+        "consentGiven",
+        "consentTimestamp",
+        "sessionStartTimestamp",
+        "initialIpAddress"
       ]
     },
-    "LinkAccessLog": {
+    "CapturedImage": {
       "$schema": "http://json-schema.org/draft-07/schema#",
-      "title": "LinkAccessLog",
+      "title": "CapturedImage",
       "type": "object",
-      "description": "Records each instance a tracking URL associated with a TrackingSession is accessed by a device.",
+      "description": "Stores metadata for an image captured from a friend's device, referencing the session during which it was taken.",
       "properties": {
         "id": {
           "type": "string",
-          "description": "Unique identifier for the LinkAccessLog entity."
+          "description": "Unique identifier for the CapturedImage entity."
         },
         "sessionId": {
           "type": "string",
-          "description": "Reference to the TrackingSession whose link was accessed. (Relationship: TrackingSession 1:N LinkAccessLog)"
+          "description": "Reference to the FriendSession during which this image was captured. (Relationship: FriendSession 1:N CapturedImage)"
         },
-        "timestamp": {
+        "captureTimestamp": {
           "type": "string",
-          "description": "Timestamp when the tracking link was accessed.",
+          "description": "The date and time when the image was captured.",
           "format": "date-time"
         },
-        "ipAddress": {
+        "storagePath": {
           "type": "string",
-          "description": "IP address of the device that accessed the link."
-        },
-        "userAgent": {
-          "type": "string",
-          "description": "User agent string of the browser that accessed the link, providing information about the client environment."
+          "description": "The secure server path or URL where the actual image file is stored."
         }
       },
       "required": [
         "id",
         "sessionId",
-        "timestamp",
-        "ipAddress"
+        "captureTimestamp",
+        "storagePath"
       ]
     },
-    "GeolocationEvent": {
+    "GeolocationPoint": {
       "$schema": "http://json-schema.org/draft-07/schema#",
-      "title": "GeolocationEvent",
+      "title": "GeolocationPoint",
       "type": "object",
-      "description": "Records a single point of geolocation data (latitude, longitude, accuracy) captured from a tracked device.",
+      "description": "Stores a single geolocation data point collected from a friend's device, including its associated session, coordinates, and accuracy.",
       "properties": {
         "id": {
           "type": "string",
-          "description": "Unique identifier for the GeolocationEvent entity."
+          "description": "Unique identifier for the GeolocationPoint entity."
         },
         "sessionId": {
           "type": "string",
-          "description": "Reference to the TrackingSession this geolocation data belongs to. (Relationship: TrackingSession 1:N GeolocationEvent)"
+          "description": "Reference to the FriendSession during which this location data was recorded. (Relationship: FriendSession 1:N GeolocationPoint)"
         },
-        "timestamp": {
+        "captureTimestamp": {
           "type": "string",
-          "description": "Timestamp when this geolocation data point was recorded.",
+          "description": "The date and time when this geolocation data point was recorded.",
           "format": "date-time"
         },
         "latitude": {
           "type": "number",
-          "description": "Latitude coordinate of the device's location."
+          "description": "The geographical latitude of the recorded location."
         },
         "longitude": {
           "type": "number",
-          "description": "Longitude coordinate of the device's location."
+          "description": "The geographical longitude of the recorded location."
         },
         "accuracy": {
           "type": "number",
-          "description": "Accuracy of the geolocation data in meters, as reported by the device."
+          "description": "The accuracy of the latitude and longitude coordinates, typically in meters."
         },
         "ipAddress": {
           "type": "string",
-          "description": "IP address from which the geolocation data was submitted, useful for approximate location."
+          "description": "The IP address from which the geolocation data request originated, providing an additional layer of location context."
         }
       },
       "required": [
         "id",
         "sessionId",
-        "timestamp",
+        "captureTimestamp",
         "latitude",
         "longitude",
         "accuracy",
         "ipAddress"
-      ]
-    },
-    "ImageCapture": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "title": "ImageCapture",
-      "type": "object",
-      "description": "Stores metadata for an image captured periodically from a tracked device's camera.",
-      "properties": {
-        "id": {
-          "type": "string",
-          "description": "Unique identifier for the ImageCapture entity."
-        },
-        "sessionId": {
-          "type": "string",
-          "description": "Reference to the TrackingSession this image capture belongs to. (Relationship: TrackingSession 1:N ImageCapture)"
-        },
-        "timestamp": {
-          "type": "string",
-          "description": "Timestamp when this image was captured.",
-          "format": "date-time"
-        },
-        "imageStoragePath": {
-          "type": "string",
-          "description": "Server-side path or URI to the stored image file."
-        },
-        "deviceOrientation": {
-          "type": "string",
-          "description": "Orientation of the device when the image was captured (e.g., 'portrait', 'landscape')."
-        }
-      },
-      "required": [
-        "id",
-        "sessionId",
-        "timestamp",
-        "imageStoragePath"
       ]
     }
   },
@@ -209,108 +129,90 @@
   "firestore": {
     "structure": [
       {
-        "path": "/adminUsers/{adminUserId}",
+        "path": "/admins/{adminId}",
         "definition": {
-          "entityName": "AdminUser",
+          "entityName": "adminUser",
           "schema": {
-            "$ref": "#/backend/entities/AdminUser"
+            "$ref": "#/backend/entities/adminUser"
           },
-          "description": "Stores the profiles of AdminUsers. The document ID (`adminUserId`) directly corresponds to the Firebase Authentication UID of the administrator."
-        }
-      },
-      {
-        "path": "/adminUsers/{adminUserId}/trackingSessions/{sessionId}",
-        "definition": {
-          "entityName": "TrackingSession",
-          "schema": {
-            "$ref": "#/backend/entities/TrackingSession"
-          },
-          "description": "Stores tracking session details created by a specific AdminUser. Access is restricted to the owning AdminUser defined by `{adminUserId}`.",
+          "description": "Represents the primary user (admin) who owns and manages all collected data. The existence of a document at this path signifies an authenticated user is an admin for the purpose of this application. This path is crucial for establishing the root of the data ownership hierarchy.",
           "params": [
             {
-              "name": "adminUserId",
-              "description": "The unique identifier of the AdminUser who owns this tracking session."
-            },
-            {
-              "name": "sessionId",
-              "description": "The unique identifier for the tracking session."
+              "name": "adminId",
+              "description": "The unique identifier (UID) of the authenticated administrator."
             }
           ]
         }
       },
       {
-        "path": "/adminUsers/{adminUserId}/trackingSessions/{sessionId}/linkAccessLogs/{logId}",
+        "path": "/admins/{adminId}/friendSessions/{sessionId}",
         "definition": {
-          "entityName": "LinkAccessLog",
+          "entityName": "FriendSession",
           "schema": {
-            "$ref": "#/backend/entities/LinkAccessLog"
+            "$ref": "#/backend/entities/FriendSession"
           },
-          "description": "Records individual accesses to a tracking URL within a specific session. Includes denormalized 'adminUserId' for authorization independence and simplified security rules.",
+          "description": "Stores details of a single interaction session initiated by a 'friend' for a specific admin. This collection is secured by the 'adminId' in its path, ensuring only the authenticated admin can access their own friend sessions. Includes denormalized 'adminId' in the path for authorization independence.",
           "params": [
             {
-              "name": "adminUserId",
-              "description": "The unique identifier of the AdminUser who owns the parent tracking session."
+              "name": "adminId",
+              "description": "The unique identifier (UID) of the authenticated administrator who owns this session."
             },
             {
               "name": "sessionId",
-              "description": "The unique identifier for the parent tracking session."
-            },
-            {
-              "name": "logId",
-              "description": "The unique identifier for the link access log entry."
+              "description": "The unique identifier for this specific friend interaction session."
             }
           ]
         }
       },
       {
-        "path": "/adminUsers/{adminUserId}/trackingSessions/{sessionId}/geolocationEvents/{eventId}",
+        "path": "/admins/{adminId}/friendSessions/{sessionId}/capturedImages/{imageId}",
         "definition": {
-          "entityName": "GeolocationEvent",
+          "entityName": "CapturedImage",
           "schema": {
-            "$ref": "#/backend/entities/GeolocationEvent"
+            "$ref": "#/backend/entities/CapturedImage"
           },
-          "description": "Stores geolocation data points for a specific tracking session. Includes denormalized 'adminUserId' for authorization independence and simplified security rules.",
+          "description": "Stores metadata for an image captured from a friend's device during a specific 'FriendSession'. This subcollection is deeply nested to inherently link each image to its owning 'admin' and 'session'. Includes denormalized 'adminId' and 'sessionId' in the path for authorization independence.",
           "params": [
             {
-              "name": "adminUserId",
-              "description": "The unique identifier of the AdminUser who owns the parent tracking session."
+              "name": "adminId",
+              "description": "The unique identifier (UID) of the authenticated administrator who owns this image."
             },
             {
               "name": "sessionId",
-              "description": "The unique identifier for the parent tracking session."
-            },
-            {
-              "name": "eventId",
-              "description": "The unique identifier for the geolocation event."
-            }
-          ]
-        }
-      },
-      {
-        "path": "/adminUsers/{adminUserId}/trackingSessions/{sessionId}/imageCaptures/{imageId}",
-        "definition": {
-          "entityName": "ImageCapture",
-          "schema": {
-            "$ref": "#/backend/entities/ImageCapture"
-          },
-          "description": "Stores metadata for images captured within a specific tracking session. Includes denormalized 'adminUserId' for authorization independence and simplified security rules.",
-          "params": [
-            {
-              "name": "adminUserId",
-              "description": "The unique identifier of the AdminUser who owns the parent tracking session."
-            },
-            {
-              "name": "sessionId",
-              "description": "The unique identifier for the parent tracking session."
+              "description": "The unique identifier of the friend interaction session during which the image was captured."
             },
             {
               "name": "imageId",
-              "description": "The unique identifier for the image capture."
+              "description": "The unique identifier for this captured image."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/admins/{adminId}/friendSessions/{sessionId}/geolocationPoints/{geolocationPointId}",
+        "definition": {
+          "entityName": "GeolocationPoint",
+          "schema": {
+            "$ref": "#/backend/entities/GeolocationPoint"
+          },
+          "description": "Stores a single geolocation data point collected from a friend's device during a specific 'FriendSession'. This subcollection follows the same secure nesting as captured images. Includes denormalized 'adminId' and 'sessionId' in the path for authorization independence.",
+          "params": [
+            {
+              "name": "adminId",
+              "description": "The unique identifier (UID) of the authenticated administrator who owns this geolocation point."
+            },
+            {
+              "name": "sessionId",
+              "description": "The unique identifier of the friend interaction session during which the geolocation point was recorded."
+            },
+            {
+              "name": "geolocationPointId",
+              "description": "The unique identifier for this geolocation data point."
             }
           ]
         }
       }
     ],
-    "reasoning": "The Firestore structure is designed to be highly secure, scalable, and debuggable, adhering strictly to the core design principles, especially Authorization Independence. It follows a hierarchical model where all data is rooted under the `adminUsers` collection, ensuring clear ownership and simplified security rules.\n\n1.  **AdminUser Data (`/adminUsers/{adminUserId}`):** The top-level collection `adminUsers` stores individual `AdminUser` profiles. Each document ID (`adminUserId`) directly corresponds to the Firebase Authentication `request.auth.uid`. This makes user-specific data access straightforward and inherently private, as a user can only access documents where `request.auth.uid == adminUserId`.\n\n2.  **TrackingSession Data (`/adminUsers/{adminUserId}/trackingSessions/{sessionId}`):** `TrackingSession` documents are stored as a subcollection under the specific `AdminUser` who created them. This path-based ownership (`/adminUsers/{adminUserId}/trackingSessions/{sessionId}`) makes the relationship explicit and aligns `TrackingSession` access with its `AdminUser` owner. The `TrackingSession` document naturally includes `adminUserId`, which matches the parent wildcard `{adminUserId}`.\n\n3.  **Nested Event Data (LinkAccessLog, GeolocationEvent, ImageCapture):** All event-based data (`LinkAccessLog`, `GeolocationEvent`, `ImageCapture`) are stored as subcollections of their respective `TrackingSession`s. For example, `LinkAccessLog` documents reside at `/adminUsers/{adminUserId}/trackingSessions/{sessionId}/linkAccessLogs/{logId}`. This continues the logical hierarchy.\n\n**Authorization Independence and QAPs (Query-Aware Rules):**\n\nTo ensure Authorization Independence and support QAPs, a critical denormalization strategy is applied to all subcollection documents (`LinkAccessLog`, `GeolocationEvent`, `ImageCapture`):\n\n*   Every document within these subcollections (`linkAccessLogs`, `geolocationEvents`, `imageCaptures`) *must* include a denormalized `adminUserId` field, which is copied from its owning `TrackingSession`'s `adminUserId` field during creation.\n\nThis denormalization is vital because it eliminates the need for `get()` calls in Firestore Security Rules when accessing these nested documents. Instead of reading the parent `TrackingSession` document to determine its owner, rules can directly check `request.auth.uid == resource.data.adminUserId`. This enables atomic operations (e.g., creating a new log entry without needing to read the session first) and significantly simplifies security rules for `list` operations.\n\nFor `list` operations (QAPs), rules can be written as follows:\n*   For `adminUsers/{adminUserId}/trackingSessions`, rules can enforce `allow list: if request.auth.uid == adminUserId;` which naturally filters by the path.\n*   For `adminUsers/{adminUserId}/trackingSessions/{sessionId}/linkAccessLogs`, `geolocationEvents`, or `imageCaptures`, rules can state `allow list: if request.auth.uid == get(/databases/$(database)/documents/adminUsers/$(adminUserId)).data.adminUserId;` NO! This is exactly what we want to avoid. The correct rule is `allow list: if request.auth.uid == resource.data.adminUserId;`. Because `adminUserId` is denormalized into each `LinkAccessLog`, `GeolocationEvent`, and `ImageCapture` document, the `list` query automatically respects the rule without needing to fetch parent documents. The `request.auth.uid` must match the `adminUserId` in the document being listed or created, directly enforcing ownership. This ensures that a user can only list *their own* logs/events/images for *their own* sessions, making rules simple, robust, and efficient for both read and list operations, thereby fully supporting QAPs.\n\nThis design ensures that the 'Admin Dashboard' can efficiently query and display all collected images and location logs belonging to the `AdminUser`, as requested, without compromising security or performance."
+    "reasoning": "The Firestore structure for LoveLens is designed to prioritize Authorization Independence and enable Query-Accessible Permissions (QAPs) by strictly adhering to a hierarchical, owner-based model. All data collected from friends (FriendSessions, CapturedImages, GeolocationPoints) is directly nested under the authenticated 'admin' user who published the application link. This approach ensures that security rules are simple, explicit, and highly debuggable, without relying on expensive and complex `get()` calls.\n\n**Authorization Independence:** Every document, from `FriendSession` down to `CapturedImage` and `GeolocationPoint`, includes the `adminId` and `sessionId` within its path. For instance, a captured image will be stored at `/admins/{adminId}/friendSessions/{sessionId}/capturedImages/{imageId}`. This denormalization means that to check authorization, a security rule only needs to verify `request.auth.uid == adminId` and potentially `sessionId == request.resource.data.sessionId` (for writes from the friend's backend interaction). There are no cross-collection `get()` operations required, making operations atomic and simplifying rule logic significantly. The 'friend' interaction page does not directly write to Firestore; instead, it sends data to a secure backend endpoint (e.g., a Cloud Function or PHP script) which then writes to Firestore under the correct `adminId` and `sessionId` on behalf of the admin. This backend-controlled write protects the integrity of the `adminId` and `sessionId` in the path.\n\n**Query-Accessible Permissions (QAPs):** The hierarchical structure directly supports efficient and secure `list` operations for the admin dashboard. An admin can query their own sessions by simply accessing `/admins/{request.auth.uid}/friendSessions`. Similarly, to view all images or geolocation points for a specific session, the admin would query `/admins/{request.auth.uid}/friendSessions/{sessionId}/capturedImages` or `/admins/{request.auth.uid}/friendSessions/{sessionId}/geolocationPoints`. Because the `adminId` is a direct segment in the path, Firestore's security rules can enforce that `request.auth.uid` matches the `adminId` in the path, guaranteeing that an admin can only list and access data they own. This prevents 'rules as filters' issues where a rule might inadvertently return partial, unauthorized results. The 'friend' users have no direct read/list access to any data in Firestore."
   }
 }
