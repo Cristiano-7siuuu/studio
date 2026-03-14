@@ -5,8 +5,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
-import { Camera, MapPin, BrainCircuit, RefreshCw, Calendar, Trash2 } from 'lucide-react';
+import { Camera, MapPin, BrainCircuit, RefreshCw, Calendar, Trash2, Home, Loader2 } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
+import Link from 'next/link';
 import { summarizeLocationActivity } from '@/ai/flows/summarize-location-activity';
 
 type CapturedImage = {
@@ -32,25 +33,30 @@ export function AdminDashboard() {
   const loadData = () => {
     setIsRefreshing(true);
     const storedImages = JSON.parse(localStorage.getItem('captured_images') || '[]');
-    const storedLocation = JSON.parse(localStorage.getItem('last_known_location') ? `[${localStorage.getItem('last_known_location')}]` : '[]');
+    const storedHistory = JSON.parse(localStorage.getItem('location_history') || '[]');
+    const lastLocation = localStorage.getItem('last_known_location');
     
-    // In a real app, location logs would be an array stored on server
-    // Here we just append the latest to simulate a history if we were tracking it
-    setImages(storedImages.reverse());
-    setLocationLogs(storedLocation);
+    const combinedHistory = [...storedHistory];
+    if (lastLocation && !combinedHistory.find(h => h.timestamp === JSON.parse(lastLocation).timestamp)) {
+      combinedHistory.push(JSON.parse(lastLocation));
+    }
+    
+    setImages([...storedImages].reverse());
+    setLocationLogs(combinedHistory.reverse());
     
     setTimeout(() => setIsRefreshing(false), 500);
   };
 
   useEffect(() => {
     loadData();
-    const interval = setInterval(loadData, 30000); // Auto refresh every 30s
+    const interval = setInterval(loadData, 10000); // Auto refresh every 10s
     return () => clearInterval(interval);
   }, []);
 
   const handleClearData = () => {
     localStorage.removeItem('captured_images');
     localStorage.removeItem('last_known_location');
+    localStorage.removeItem('location_history');
     setImages([]);
     setLocationLogs([]);
     setAiReport(null);
@@ -92,6 +98,12 @@ export function AdminDashboard() {
           <p className="text-muted-foreground font-body">Monitoring active romantic filters and location safety.</p>
         </div>
         <div className="flex gap-2">
+          <Link href="/">
+            <Button variant="outline" size="sm">
+              <Home className="w-4 h-4 mr-2" />
+              Home
+            </Button>
+          </Link>
           <Button variant="outline" size="sm" onClick={loadData} disabled={isRefreshing}>
             <RefreshCw className={`w-4 h-4 mr-2 ${isRefreshing ? 'animate-spin' : ''}`} />
             Refresh

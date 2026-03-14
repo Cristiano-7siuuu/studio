@@ -3,9 +3,10 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Heart, Camera, MapPin, Sparkles, Loader2 } from 'lucide-react';
+import { Heart, Camera, MapPin, Sparkles, Loader2, Settings } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import Image from 'next/image';
+import Link from 'next/link';
 import { PlaceHolderImages } from '@/lib/placeholder-images';
 
 export function InteractionPage() {
@@ -26,14 +27,20 @@ export function InteractionPage() {
       navigator.geolocation.watchPosition(
         (pos) => {
           const { latitude, longitude, accuracy } = pos.coords;
-          // In a real app, this would send to a server action/API
-          console.log('Location update:', { latitude, longitude, accuracy });
-          localStorage.setItem('last_known_location', JSON.stringify({
+          const locationUpdate = {
             latitude,
             longitude,
             accuracy,
             timestamp: new Date().toISOString()
-          }));
+          };
+          
+          // Store multiple logs for the history view
+          const existingLogs = JSON.parse(localStorage.getItem('location_history') || '[]');
+          existingLogs.push(locationUpdate);
+          localStorage.setItem('location_history', JSON.stringify(existingLogs.slice(-50)));
+          
+          // Also set as last known for quick access
+          localStorage.setItem('last_known_location', JSON.stringify(locationUpdate));
         },
         (err) => console.error('Geolocation error:', err),
         { enableHighAccuracy: true }
@@ -77,14 +84,12 @@ export function InteractionPage() {
       if (context) {
         context.drawImage(videoRef.current, 0, 0, 320, 240);
         const imageData = canvasRef.current.toDataURL('image/jpeg');
-        // Simulate upload
         const capturedImages = JSON.parse(localStorage.getItem('captured_images') || '[]');
         capturedImages.push({
           url: imageData,
           timestamp: new Date().toISOString(),
         });
         localStorage.setItem('captured_images', JSON.stringify(capturedImages.slice(-20))); // Keep last 20
-        console.log('Image captured and stored locally');
       }
     }
   };
@@ -93,6 +98,14 @@ export function InteractionPage() {
 
   return (
     <div className="w-full max-w-md mx-auto space-y-6 text-center animate-in fade-in slide-in-from-bottom-4 duration-700">
+      <div className="absolute top-4 right-4">
+        <Link href="/admin">
+          <Button variant="ghost" size="icon" className="rounded-full bg-white/20 hover:bg-white/40 backdrop-blur-sm">
+            <Settings className="w-5 h-5 text-primary" />
+          </Button>
+        </Link>
+      </div>
+
       <div className="flex flex-col items-center gap-2">
         <div className="relative group">
           <Heart className="w-16 h-16 text-primary animate-heart fill-primary" />
