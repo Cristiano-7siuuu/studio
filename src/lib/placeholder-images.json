@@ -2,9 +2,9 @@
   "placeholderImages": [
     {
       "id": "hero-couple",
-      "description": "A happy couple smiling together",
-      "imageUrl": "https://picsum.photos/seed/love1/800/600",
-      "imageHint": "happy couple"
+      "description": "A lovely couple smiling together in a romantic setting",
+      "imageUrl": "https://picsum.photos/seed/lovely-couple-snap/800/1200",
+      "imageHint": "lovely couple"
     },
     {
       "id": "app-logo",
